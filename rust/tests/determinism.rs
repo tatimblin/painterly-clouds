@@ -16,7 +16,9 @@
 //! so any native-vs-WASM drift surfaces as a hash mismatch in CI rather than as
 //! a silently different cloud.
 
-use painterly_clouds::{field_hash, noise::FbmParams, Field};
+use painterly_clouds::{
+    contour::generate_geometry, field_hash, noise::FbmParams, points_hash, Field,
+};
 
 /// Fixed parameters for the golden field. Changing these intentionally requires
 /// updating GOLDEN_FIELD_HASH; an *unintentional* change (a refactor that alters
@@ -38,6 +40,15 @@ const GOLDEN_H: usize = 64;
 /// change you did not intend to alter output, you introduced drift — investigate
 /// before updating the constant. See `print_golden_hash` to regenerate.
 const GOLDEN_FIELD_HASH: u64 = 0x4ede_6631_5f04_b84c;
+
+/// Threshold for the golden geometry. Same seed/params as the field above.
+const GOLDEN_THRESHOLD: f32 = 0.1;
+
+/// Recorded hash of the golden contour point array. Extends the determinism net
+/// past the field (U2) to the final geometry (U3) — the adversarial review
+/// flagged that marching-squares edge interpolation is float math that must sit
+/// *inside* the golden-hash gate, not after it.
+const GOLDEN_POINTS_HASH: u64 = 0x9059_0f29_05ab_eb39;
 
 #[test]
 fn field_is_deterministic_across_runs() {
@@ -76,7 +87,29 @@ fn field_matches_recorded_golden_hash() {
     );
 }
 
-/// Helper to (re)generate the golden hash. Run with:
+#[test]
+fn geometry_is_deterministic_across_runs() {
+    let p = golden_params();
+    let a = generate_geometry(GOLDEN_W, GOLDEN_H, GOLDEN_SEED, &p, GOLDEN_THRESHOLD);
+    let b = generate_geometry(GOLDEN_W, GOLDEN_H, GOLDEN_SEED, &p, GOLDEN_THRESHOLD);
+    assert_eq!(points_hash(&a.points), points_hash(&b.points));
+    assert_eq!(a.ring_lengths, b.ring_lengths);
+}
+
+#[test]
+fn geometry_matches_recorded_golden_hash() {
+    let p = golden_params();
+    let g = generate_geometry(GOLDEN_W, GOLDEN_H, GOLDEN_SEED, &p, GOLDEN_THRESHOLD);
+    let h = points_hash(&g.points);
+    assert_eq!(
+        h, GOLDEN_POINTS_HASH,
+        "golden geometry hash drifted: got {h:#018x}, expected {GOLDEN_POINTS_HASH:#018x}. \
+         If intentional, update GOLDEN_POINTS_HASH (and the mirror in \
+         test/determinism.test.ts) to {h:#018x}."
+    );
+}
+
+/// Helper to (re)generate the golden hashes. Run with:
 /// `cargo test print_golden_hash -- --ignored --nocapture`
 #[test]
 #[ignore]
@@ -84,4 +117,6 @@ fn print_golden_hash() {
     let p = golden_params();
     let field = Field::generate(GOLDEN_W, GOLDEN_H, GOLDEN_SEED, &p);
     println!("GOLDEN_FIELD_HASH = {:#018x}", field_hash(&field));
+    let g = generate_geometry(GOLDEN_W, GOLDEN_H, GOLDEN_SEED, &p, GOLDEN_THRESHOLD);
+    println!("GOLDEN_POINTS_HASH = {:#018x}", points_hash(&g.points));
 }

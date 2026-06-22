@@ -10,15 +10,18 @@
 
 #![allow(dead_code)]
 
+pub mod contour;
 pub mod noise;
 pub mod rng;
 
 use noise::{fbm, FbmParams};
 use rng::Permutation;
+use serde::{Deserialize, Serialize};
+use wasm_bindgen::prelude::*;
 
 /// A generated scalar field: `width * height` row-major `f32` samples.
 ///
-/// This is the deterministic artifact the contour stage (U3) thresholds. It is
+/// This is the deterministic artifact the contour stage thresholds. It is
 /// exposed for the golden-hash determinism test, which hashes the raw samples
 /// to detect any cross-build drift before geometry is derived.
 pub struct Field {
@@ -29,9 +32,6 @@ pub struct Field {
 
 impl Field {
     /// Generate the fBm field for a seed over a `width * height` grid.
-    ///
-    /// The grid is sampled in normalized `[0, 1]` space scaled by the fBm
-    /// frequency, so field shape is resolution-independent for a given seed.
     pub fn generate(width: usize, height: usize, seed: u64, params: &FbmParams) -> Field {
         let perm = Permutation::from_seed(seed);
         let mut samples = Vec::with_capacity(width * height);
@@ -69,4 +69,91 @@ pub fn field_hash(field: &Field) -> u64 {
         }
     }
     h
+}
+
+/// Same FNV-1a hash over a flat point array — used by the contour-level
+/// determinism test (geometry boundary, not just the field).
+pub fn points_hash(points: &[f32]) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for &s in points {
+        for byte in s.to_bits().to_le_bytes() {
+            h ^= byte as u64;
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    }
+    h
+}
+
+// ---------------------------------------------------------------------------
+// WASM boundary
+// ---------------------------------------------------------------------------
+
+/// Generation parameters passed across the boundary from the TS `Config`.
+///
+/// Mirrors the look/generation fields of the TS `Config` type. Field names are
+/// serde-mapped from camelCase so the TS side passes its config object directly.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GenParams {
+    /// Grid resolution the field is sampled at. Higher = finer silhouette.
+    pub resolution: u32,
+    pub frequency: f32,
+    pub octaves: u32,
+    pub lacunarity: f32,
+    pub gain: f32,
+    /// Iso-threshold: higher carves a smaller, tighter cloud.
+    pub threshold: f32,
+}
+
+/// Structured geometry returned to the TS renderer. The renderer builds the SVG
+/// `d` string and filter chain from this; no SVG formatting lives in Rust. Both
+/// the SVG paint stage and a future canvas paint stage drive off this shape.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GeometryOut {
+    /// Flat `[x0, y0, x1, y1, ...]` of all ring points, in field-grid space.
+    pub points: Vec<f32>,
+    /// Point count per ring; prefix-sums index into `points`.
+    pub ring_lengths: Vec<u32>,
+    /// Field-space bounding box `[min_x, min_y, max_x, max_y]`.
+    pub bbox: [f32; 4],
+    /// Grid size the points live in, so the renderer can scale to its viewport.
+    pub resolution: u32,
+    /// The seed used, echoed back so the renderer can seed `feTurbulence`
+    /// from the same value (deterministic texture within one engine).
+    pub seed: f64,
+}
+
+/// Generate cloud geometry from a config object and seed.
+///
+/// `config` is a plain JS object matching `GenParams`; returns a `GeometryOut`
+/// object. This is the single WASM entry point the renderer calls.
+#[wasm_bindgen]
+pub fn generate(config: JsValue, seed: f64) -> Result<JsValue, JsValue> {
+    let params: GenParams = serde_wasm_bindgen::from_value(config)
+        .map_err(|e| JsValue::from_str(&format!("invalid config: {e}")))?;
+
+    let res = params.resolution.max(2) as usize;
+    let fbm_params = FbmParams {
+        frequency: params.frequency,
+        octaves: params.octaves,
+        lacunarity: params.lacunarity,
+        gain: params.gain,
+    };
+
+    // Seed is f64 at the boundary (JS number); fold to u64 for the RNG.
+    let seed_u64 = seed.to_bits();
+
+    let geo = contour::generate_geometry(res, res, seed_u64, &fbm_params, params.threshold);
+
+    let out = GeometryOut {
+        points: geo.points,
+        ring_lengths: geo.ring_lengths,
+        bbox: geo.bbox,
+        resolution: res as u32,
+        seed,
+    };
+
+    serde_wasm_bindgen::to_value(&out)
+        .map_err(|e| JsValue::from_str(&format!("serialize failed: {e}")))
 }
