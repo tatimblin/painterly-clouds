@@ -1,0 +1,25 @@
+[package]
+name = "painterly-clouds"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Deterministic painterly cloud generator core (Rust → WASM)."
+repository = "https://github.com/tatimblin/painterly-clouds"
+
+[lib]
+path = "rust/src/lib.rs"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wasm-bindgen = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde-wasm-bindgen = "0.6"
+rand_chacha = "0.3"
+rand_core = "0.6"
+
+[dev-dependencies]
+# Native test runner exercises the same core as the WASM build.
+
+[profile.release]
+opt-level = "s"
+lto = true
