@@ -136,7 +136,7 @@ describe("PaintStage interface", () => {
 });
 
 describe("StampPaint", () => {
-  it("renders the sky and the two puff gradients", () => {
+  it("renders the sky and the cloud gradients", () => {
     const container = document.createElement("div");
     new StampPaint().paint({
       container,
@@ -145,9 +145,9 @@ describe("StampPaint", () => {
     });
     const svg = container.querySelector("svg")!;
     expect(svg).not.toBeNull();
-    // base + form + highlight radial gradients + sky linear gradient.
-    expect(svg.querySelectorAll("radialGradient").length).toBe(3);
-    expect(svg.querySelector("linearGradient")).not.toBeNull();
+    // shadow + highlight are radial; sky + the two billow body gradients are linear.
+    expect(svg.querySelectorAll("radialGradient").length).toBe(2);
+    expect(svg.querySelectorAll("linearGradient").length).toBe(3);
   });
 
   it("stacks base + form layers per stamp plus highlight caps on crowns", () => {
@@ -161,7 +161,9 @@ describe("StampPaint", () => {
     const shadow = cloud.querySelectorAll('path[fill*="-shadow"]');
     const body = cloud.querySelectorAll('path[fill*="-body"]');
     const caps = cloud.querySelectorAll('path[fill*="-highlight"]');
-    // shadow + white body for every stamp (4 each), + a cap per crown (lit >= 0.62).
+    // shadow underlay + a billow form for every stamp (4 each), + a cap per
+    // crown (lit >= 0.66). Body is split into -body-lit / -body-shade, both
+    // matched by the "-body" substring.
     expect(shadow.length).toBe(4);
     expect(body.length).toBe(4);
     expect(caps.length).toBe(2);

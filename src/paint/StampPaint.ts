@@ -110,25 +110,39 @@ export class StampPaint implements PaintStage {
              reference, which is mostly white with thin shadow in the creases and
              underside.
 
-             1. BODY — a solid WHITE blob per stamp, back-to-front, fusing into
-                one crisp-edged white mass. -->
-        <radialGradient id="${id}-body" cx="0.5" cy="0.5" r="0.5">
-          <stop offset="0" stop-color="var(--highlight)" stop-opacity="1" />
-          <stop offset="0.93" stop-color="var(--highlight)" stop-opacity="1" />
-          <stop offset="1" stop-color="var(--highlight)" stop-opacity="0" />
-        </radialGradient>
+             Volume follows the guide's steps 2-4: each billow is a rounded form
+             that is WHITE ON TOP and SHADOWED ON THE BOTTOM. Stacked back-to-
+             front, each billow's shadowed underside becomes the dark crevice
+             above the billow behind it — that is what reads as 3D stacked forms.
 
-        <!-- 2. SHADOW — a solid shadow-blue blob painted onto the un-lit
-                (valley / underside) strokes, offset toward the lower-left so it
-                reads as the shaded side. Drawn over the white body, it carves
-                the creases between billows and the shadowed base. -->
+             1. BODY-LIT — a lit billow: vertical white(top)→shadow(bottom)
+                gradient (objectBoundingBox, so it maps per blob). Used for crown
+                stamps. The path's lumpy edge is crisp; the gradient gives the
+                top-lit / bottom-shadowed form. -->
+        <linearGradient id="${id}-body-lit" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="var(--highlight)" />
+          <stop offset="0.78" stop-color="var(--highlight)" />
+          <stop offset="1" stop-color="var(--shadow)" />
+        </linearGradient>
+
+        <!-- 2. BODY-SHADE — a valley billow: mostly white but tipping into
+                shadow lower down, so low-prominence billows read as shaded
+                interior without going fully dark. -->
+        <linearGradient id="${id}-body-shade" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="var(--highlight)" />
+          <stop offset="0.5" stop-color="var(--shadow)" />
+          <stop offset="1" stop-color="var(--shadow)" />
+        </linearGradient>
+
+        <!-- 3. SHADOW UNDERLAY — solid shadow blob behind the whole mass, so the
+                base and lower-left underside stay shaded. -->
         <radialGradient id="${id}-shadow" cx="0.5" cy="0.5" r="0.5">
           <stop offset="0" stop-color="var(--shadow)" stop-opacity="1" />
           <stop offset="0.88" stop-color="var(--shadow)" stop-opacity="1" />
           <stop offset="1" stop-color="var(--shadow)" stop-opacity="0" />
         </radialGradient>
 
-        <!-- 3. HIGHLIGHT — a small crisp bright disc on the brightest crowns. -->
+        <!-- 4. HIGHLIGHT — a small crisp bright disc on the brightest crowns. -->
         <radialGradient id="${id}-highlight" cx="0.5" cy="0.5" r="0.5">
           <stop offset="0" stop-color="var(--highlight)" stop-opacity="1" />
           <stop offset="0.8" stop-color="var(--highlight)" stop-opacity="1" />
@@ -166,37 +180,42 @@ export class StampPaint implements PaintStage {
 
     const parts: string[] = [];
 
-    // 1. Shadow underlay — offset lower-left so it survives as the shaded side.
+    // 1. Shadow underlay — a solid shadow blob behind the whole mass, slightly
+    //    larger and offset lower-left, so the base and undersides stay shaded
+    //    even where the lit billows don't cover.
     for (let i = 0; i < backToFront.length; i++) {
       const s = backToFront[i];
-      const sx = s.x - s.r * 0.16;
-      const sy = s.y + s.r * 0.16;
+      const sx = s.x - s.r * 0.14;
+      const sy = s.y + s.r * 0.14;
       parts.push(
-        `<path d="${blobPath(sx, sy, s.r, i * 2 + 1)}" fill="url(#${id}-shadow)" />`,
+        `<path d="${blobPath(sx, sy, s.r * 1.02, i * 2 + 1)}" fill="url(#${id}-shadow)" />`,
       );
     }
 
-    // 2. White body — opaque, on top. Full radius on lit crowns; shrunk on
-    //    un-lit valleys so the shadow underlay shows through there as creases.
+    // 2. Billow forms (guide steps 2-4) — each stamp is a rounded billow, WHITE
+    //    ON TOP and SHADOWED ON THE BOTTOM via a vertical gradient. Drawn
+    //    back-to-front, each billow's shadowed underside becomes the dark crevice
+    //    above the billow behind it — the stacking that reads as 3D volume.
+    //    Crown stamps (high prominence) use the lit gradient; valley stamps use
+    //    the shaded gradient, so the interior creases and underside go dark.
+    const CROWN_THRESHOLD = 0.5;
     for (let i = 0; i < backToFront.length; i++) {
       const s = backToFront[i];
-      const t = s.lit < 0 ? 0 : s.lit > 1 ? 1 : s.lit;
-      const wr = s.r * (0.72 + 0.2 * t); // 0.72 (valley) .. 0.92 (crown)
-      const wx = s.x + s.r * 0.12;
-      const wy = s.y - s.r * 0.12;
+      const grad = s.lit >= CROWN_THRESHOLD ? `${id}-body-lit` : `${id}-body-shade`;
       parts.push(
-        `<path d="${blobPath(wx, wy, wr, i * 2)}" fill="url(#${id}-body)" />`,
+        `<path d="${blobPath(s.x, s.y, s.r * 0.94, i * 2)}" fill="url(#${grad})" />`,
       );
     }
 
-    // 3. Highlight — a small bright blob on the brightest crowns only.
-    const HIGHLIGHT_THRESHOLD = 0.62;
+    // 3. Highlight — a small bright blob on the brightest crowns only, nudged to
+    //    the lit upper-right for the final pop.
+    const HIGHLIGHT_THRESHOLD = 0.66;
     for (let i = 0; i < stamps.length; i++) {
       const s = stamps[i];
       if (s.lit < HIGHLIGHT_THRESHOLD) continue;
-      const hr = s.r * 0.42;
-      const hx = s.x + s.r * 0.26;
-      const hy = s.y - s.r * 0.26;
+      const hr = s.r * 0.4;
+      const hx = s.x + s.r * 0.24;
+      const hy = s.y - s.r * 0.3;
       parts.push(
         `<path d="${blobPath(hx, hy, hr, i * 2 + 7)}" fill="url(#${id}-highlight)" />`,
       );
