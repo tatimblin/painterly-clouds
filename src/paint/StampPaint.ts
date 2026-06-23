@@ -101,40 +101,37 @@ export class StampPaint implements PaintStage {
           <stop offset="1" stop-color="var(--sky-bottom)" />
         </linearGradient>
 
-        <!-- The render follows the artist's stacking order (artist-process
-             6-step): a dark base mass, then light painted onto the lit side of
-             each form, leaving the base showing through as crevices and
-             shadowed undersides. Three layers per stamp:
+        <!-- Strokes are HARD-EDGED, not soft blobs: each gradient holds solid
+             color almost to the rim with a razor-thin anti-alias falloff. Volume
+             comes from how crisp strokes OVERLAP and OCCLUDE, not from blur.
 
-             1. BASE — an opaque mid-tone shadow disc. Drawn back-to-front for
-                every stamp, these fuse into the cloud's solid body so the gaps
-                between billows read as cloud-shadow, never sky. -->
-        <radialGradient id="${id}-base" cx="0.5" cy="0.5" r="0.5">
-          <stop offset="0" stop-color="var(--shadow)" stop-opacity="0.95" />
-          <stop offset="0.82" stop-color="var(--shadow)" stop-opacity="0.92" />
-          <stop offset="1" stop-color="var(--shadow)" stop-opacity="0" />
-        </radialGradient>
+             Value model is INVERTED from a shadow base: the cloud is WHITE by
+             default, and shadow is painted INTO it as accents — matching the
+             reference, which is mostly white with thin shadow in the creases and
+             underside.
 
-        <!-- 2. FORM — white light on the upper-right of each billow, fading out
-                before the lower-left edge so the dark base shows as the
-                sphere's shadow side. This is what gives each puff rounded 3D
-                form and what carves the crevices where billows stack. Painted
-                opacity is scaled per-stamp by lit, so crowns are bright and
-                valley billows stay dark. -->
-        <radialGradient id="${id}-form" cx="0.5" cy="0.5" r="0.5"
-                        fx="0.6" fy="0.34">
-          <stop offset="0" stop-color="var(--highlight)" stop-opacity="0.95" />
-          <stop offset="0.42" stop-color="var(--highlight)" stop-opacity="0.6" />
-          <stop offset="0.72" stop-color="var(--highlight)" stop-opacity="0" />
+             1. BODY — a solid WHITE blob per stamp, back-to-front, fusing into
+                one crisp-edged white mass. -->
+        <radialGradient id="${id}-body" cx="0.5" cy="0.5" r="0.5">
+          <stop offset="0" stop-color="var(--highlight)" stop-opacity="1" />
+          <stop offset="0.93" stop-color="var(--highlight)" stop-opacity="1" />
           <stop offset="1" stop-color="var(--highlight)" stop-opacity="0" />
         </radialGradient>
 
-        <!-- 3. HIGHLIGHT — a tight bright accent on the brightest crowns only,
-                the final lit-rim pop. -->
-        <radialGradient id="${id}-highlight" cx="0.5" cy="0.5" r="0.5"
-                        fx="0.62" fy="0.3">
+        <!-- 2. SHADOW — a solid shadow-blue blob painted onto the un-lit
+                (valley / underside) strokes, offset toward the lower-left so it
+                reads as the shaded side. Drawn over the white body, it carves
+                the creases between billows and the shadowed base. -->
+        <radialGradient id="${id}-shadow" cx="0.5" cy="0.5" r="0.5">
+          <stop offset="0" stop-color="var(--shadow)" stop-opacity="1" />
+          <stop offset="0.88" stop-color="var(--shadow)" stop-opacity="1" />
+          <stop offset="1" stop-color="var(--shadow)" stop-opacity="0" />
+        </radialGradient>
+
+        <!-- 3. HIGHLIGHT — a small crisp bright disc on the brightest crowns. -->
+        <radialGradient id="${id}-highlight" cx="0.5" cy="0.5" r="0.5">
           <stop offset="0" stop-color="var(--highlight)" stop-opacity="1" />
-          <stop offset="0.45" stop-color="var(--highlight)" stop-opacity="0.55" />
+          <stop offset="0.8" stop-color="var(--highlight)" stop-opacity="1" />
           <stop offset="1" stop-color="var(--highlight)" stop-opacity="0" />
         </radialGradient>
       </defs>
@@ -148,61 +145,64 @@ export class StampPaint implements PaintStage {
   }
 
   /**
-   * Paint the stamps in the artist's stacking order (artist-process 6-step):
+   * Inverted value model — the cloud is white by default; shadow is painted in
+   * as accents (matching the reference, which is mostly white with thin shadow):
    *
-   * 1. **Base mass** — an opaque shadow disc for every stamp, drawn back-to-front
-   *    (largest first) so the small front lobes occlude the large ones behind.
-   *    These fuse into the solid cloud body; gaps between billows read as
-   *    cloud-shadow, not sky.
-   * 2. **Form light** — white painted on the upper-right of each billow, fading
-   *    before the lower-left edge so the dark base shows through as the form's
-   *    shadow side. This gives each puff rounded 3D volume and carves the
-   *    crevices where billows stack. Opacity scales with `lit` (prominence), so
-   *    crowns throughout the mass catch light while valley billows stay dark.
-   * 3. **Highlight** — a tight bright accent on the brightest crowns only.
+   * 1. **Shadow underlay** — a shadow-blue blob per stamp, offset lower-left, so
+   *    a shaded crescent peeks out beneath each white form and the valleys read
+   *    as creases. Drawn back-to-front first.
+   * 2. **White body** — an opaque white blob per stamp on top, full radius for
+   *    lit crowns and shrunk for un-lit valleys, so more shadow shows in the
+   *    valleys. White-on-white merges into one crisp scalloped mass; the offset
+   *    shadow survives only at the lower-left edges and creases.
+   * 3. **Highlight** — a small bright blob on the brightest crowns.
+   *
+   * Every stroke is a LUMPY BLOB (radius wobbles around its circumference),
+   * seeded per stamp, so overlaps read as cauliflower brush strokes, not balls.
    */
   private renderStamps(group: SVGGElement, stamps: Stamp[]): void {
     const id = this.id;
     const backToFront = [...stamps].sort((a, b) => b.r - a.r);
 
-    const circles: string[] = [];
+    const parts: string[] = [];
 
-    // 1. Base mass — opaque shadow, every stamp, back-to-front.
-    for (const s of backToFront) {
-      circles.push(
-        `<circle cx="${fmt(s.x)}" cy="${fmt(s.y)}" r="${fmt(s.r)}" fill="url(#${id}-base)" />`,
+    // 1. Shadow underlay — offset lower-left so it survives as the shaded side.
+    for (let i = 0; i < backToFront.length; i++) {
+      const s = backToFront[i];
+      const sx = s.x - s.r * 0.16;
+      const sy = s.y + s.r * 0.16;
+      parts.push(
+        `<path d="${blobPath(sx, sy, s.r, i * 2 + 1)}" fill="url(#${id}-shadow)" />`,
       );
     }
 
-    // 2. Form light — upper-right of each billow, opacity gated hard by lit
-    //    (squared) so valley billows stay near the dark base and only crowns
-    //    brighten. This keeps the value contrast — lit crowns, shadowed creases
-    //    and underside — instead of accumulating to uniform white.
-    for (const s of backToFront) {
-      const t = clamp01(s.lit);
-      const opacity = 0.9 * t * t;
-      if (opacity < 0.02) continue;
-      circles.push(
-        `<circle cx="${fmt(s.x)}" cy="${fmt(s.y)}" r="${fmt(s.r)}" ` +
-          `fill="url(#${id}-form)" fill-opacity="${fmt(opacity)}" />`,
+    // 2. White body — opaque, on top. Full radius on lit crowns; shrunk on
+    //    un-lit valleys so the shadow underlay shows through there as creases.
+    for (let i = 0; i < backToFront.length; i++) {
+      const s = backToFront[i];
+      const t = s.lit < 0 ? 0 : s.lit > 1 ? 1 : s.lit;
+      const wr = s.r * (0.72 + 0.2 * t); // 0.72 (valley) .. 0.92 (crown)
+      const wx = s.x + s.r * 0.12;
+      const wy = s.y - s.r * 0.12;
+      parts.push(
+        `<path d="${blobPath(wx, wy, wr, i * 2)}" fill="url(#${id}-body)" />`,
       );
     }
 
-    // 3. Highlight — tight bright accent on the brightest crowns only.
-    const LIT_THRESHOLD = 0.6;
-    for (const s of stamps) {
-      if (s.lit < LIT_THRESHOLD) continue;
-      const strength = (s.lit - LIT_THRESHOLD) / (1 - LIT_THRESHOLD);
-      const hr = s.r * 0.5;
-      const hy = s.y - s.r * 0.3;
-      const hx = s.x + s.r * 0.14;
-      circles.push(
-        `<circle cx="${fmt(hx)}" cy="${fmt(hy)}" r="${fmt(hr)}" ` +
-          `fill="url(#${id}-highlight)" fill-opacity="${fmt(0.4 + 0.6 * strength)}" />`,
+    // 3. Highlight — a small bright blob on the brightest crowns only.
+    const HIGHLIGHT_THRESHOLD = 0.62;
+    for (let i = 0; i < stamps.length; i++) {
+      const s = stamps[i];
+      if (s.lit < HIGHLIGHT_THRESHOLD) continue;
+      const hr = s.r * 0.42;
+      const hx = s.x + s.r * 0.26;
+      const hy = s.y - s.r * 0.26;
+      parts.push(
+        `<path d="${blobPath(hx, hy, hr, i * 2 + 7)}" fill="url(#${id}-highlight)" />`,
       );
     }
 
-    group.innerHTML = circles.join("");
+    group.innerHTML = parts.join("");
   }
 
   private applyPalette(svg: SVGSVGElement, palette: Palette): void {
@@ -232,7 +232,52 @@ function fmt(n: number): string {
   return parseFloat(n.toFixed(2)).toString();
 }
 
-/** Clamp to [0, 1]. */
-function clamp01(n: number): number {
-  return Math.min(1, Math.max(0, n));
+/** Number of lobes around a blob's circumference. */
+const BLOB_VERTS = 9;
+
+/**
+ * A closed lumpy-blob path centered at `(cx, cy)` with mean radius `r`. The
+ * radius wobbles per vertex (a deterministic hash of `seed` + vertex index), and
+ * vertices are joined with smooth cubic Béziers, giving a scalloped cauliflower
+ * outline instead of a smooth circle. Deterministic for a given `seed`, so a
+ * stamp's blob is stable across re-renders.
+ */
+function blobPath(cx: number, cy: number, r: number, seed: number): string {
+  const n = BLOB_VERTS;
+  const pts: Array<[number, number]> = [];
+  for (let i = 0; i < n; i++) {
+    // Wobble each vertex radius within ~[0.72, 1.12] of the mean.
+    const h = hash01(seed * 131 + i * 17);
+    const rad = r * (0.72 + h * 0.4);
+    const a = (i / n) * Math.PI * 2;
+    pts.push([cx + Math.cos(a) * rad, cy + Math.sin(a) * rad]);
+  }
+
+  // Closed Catmull-Rom → cubic Bézier (same smoothing as geometry.ts rings).
+  const at = (i: number): [number, number] => pts[((i % n) + n) % n];
+  const t = 1 / 6;
+  let d = `M ${fmt(pts[0][0])} ${fmt(pts[0][1])}`;
+  for (let i = 0; i < n; i++) {
+    const p0 = at(i - 1);
+    const p1 = at(i);
+    const p2 = at(i + 1);
+    const p3 = at(i + 2);
+    const c1x = p1[0] + (p2[0] - p0[0]) * t;
+    const c1y = p1[1] + (p2[1] - p0[1]) * t;
+    const c2x = p2[0] - (p3[0] - p1[0]) * t;
+    const c2y = p2[1] - (p3[1] - p1[1]) * t;
+    d += ` C ${fmt(c1x)} ${fmt(c1y)} ${fmt(c2x)} ${fmt(c2y)} ${fmt(p2[0])} ${fmt(p2[1])}`;
+  }
+  return d + " Z";
 }
+
+/** Deterministic hash of an integer into [0, 1). */
+function hash01(n: number): number {
+  // Integer bit-mix (xorshift-ish), then normalize. Stable and platform-safe.
+  let x = (n ^ 0x9e3779b9) >>> 0;
+  x = (x ^ (x >>> 16)) >>> 0;
+  x = Math.imul(x, 0x45d9f3b) >>> 0;
+  x = (x ^ (x >>> 16)) >>> 0;
+  return x / 4294967296;
+}
+

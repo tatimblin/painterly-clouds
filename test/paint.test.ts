@@ -158,12 +158,12 @@ describe("StampPaint", () => {
       palette: DEFAULT_PALETTE,
     });
     const cloud = container.querySelector('[id$="-cloud"]')!;
-    const base = cloud.querySelectorAll('circle[fill*="-base"]');
-    const form = cloud.querySelectorAll('circle[fill*="-form"]');
-    const caps = cloud.querySelectorAll('circle[fill*="-highlight"]');
-    // 4 base + 4 form for every stamp, + a cap for each of the 2 crowns.
-    expect(base.length).toBe(4);
-    expect(form.length).toBe(4);
+    const shadow = cloud.querySelectorAll('path[fill*="-shadow"]');
+    const body = cloud.querySelectorAll('path[fill*="-body"]');
+    const caps = cloud.querySelectorAll('path[fill*="-highlight"]');
+    // shadow + white body for every stamp (4 each), + a cap per crown (lit >= 0.62).
+    expect(shadow.length).toBe(4);
+    expect(body.length).toBe(4);
     expect(caps.length).toBe(2);
   });
 
@@ -176,7 +176,7 @@ describe("StampPaint", () => {
       geometry: squareGeometry(),
       palette: DEFAULT_PALETTE,
     });
-    const caps = container.querySelectorAll('[id$="-cloud"] circle[fill*="-highlight"]');
+    const caps = container.querySelectorAll('[id$="-cloud"] path[fill*="-highlight"]');
     expect(caps.length).toBe(2);
   });
 
@@ -191,7 +191,7 @@ describe("StampPaint", () => {
     const empty = container.querySelector('[id$="-empty"]')!;
     expect(cloud.getAttribute("visibility")).toBe("hidden");
     expect(empty.getAttribute("visibility")).toBe("visible");
-    expect(cloud.querySelectorAll("circle").length).toBe(0);
+    expect(cloud.querySelectorAll("path").length).toBe(0);
   });
 
   it("re-painting with different stamps swaps the rendered puffs", () => {

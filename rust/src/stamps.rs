@@ -18,30 +18,34 @@ use crate::rng::Permutation;
 /// Stride of the flat stamp array: `(x, y, radius, lit)`.
 pub const STAMP_STRIDE: usize = 4;
 
-/// Body pass: grid spacing between large interior puff centers, in field units.
-const GRID_STEP: f32 = 2.5;
+/// Body pass: grid spacing between large interior stroke centers, in field
+/// units. Coarse on purpose — the reference is a modest number of big, distinct
+/// brush strokes whose overlap reads as volume, not a haze of tiny dots.
+const GRID_STEP: f32 = 5.5;
 
-/// Rim pass: finer grid spacing for the small edge lobes (cauliflower lacework).
-const RIM_GRID_STEP: f32 = 1.4;
+/// Rim pass: spacing for the smaller edge strokes (the cauliflower bumps). Still
+/// well above 1 so the rim is a row of distinct lobes, not lacework noise.
+const RIM_GRID_STEP: f32 = 3.4;
 
 /// How far a candidate may be jittered off its lattice point, as a fraction of
 /// its grid step. Breaks up the visible grid without letting puffs stray far.
 const JITTER: f32 = 0.7;
 
-/// Base body-stamp radius (field units) at the threshold edge.
-const RADIUS_BASE: f32 = 4.5;
+/// Base body-stroke radius (field units) at the threshold edge. Generous so a
+/// handful of strokes cover the mass with bold overlap.
+const RADIUS_BASE: f32 = 7.0;
 
 /// Extra body radius per unit of field depth past the threshold. Deep-interior
-/// points become large body puffs; near-rim points stay smaller.
-const RADIUS_GAIN: f32 = 9.0;
+/// points become large strokes; near-rim points stay smaller.
+const RADIUS_GAIN: f32 = 11.0;
 
-/// Rim stamps are small and roughly fixed — fine bumps, not body mass.
-const RIM_RADIUS_BASE: f32 = 1.8;
-const RIM_RADIUS_GAIN: f32 = 2.0;
+/// Rim strokes — the edge bumps. Smaller than body strokes but still bold.
+const RIM_RADIUS_BASE: f32 = 3.2;
+const RIM_RADIUS_GAIN: f32 = 3.0;
 
 /// Rim pass keeps only candidates within this depth band of the threshold, i.e.
-/// close to the silhouette edge, where the fine cauliflower detail lives.
-const RIM_BAND: f32 = 0.18;
+/// close to the silhouette edge, where the cauliflower bumps live.
+const RIM_BAND: f32 = 0.22;
 
 /// Offset (field units) at which prominence neighbors are sampled. A stamp whose
 /// center sits above the mean of its ring of neighbors is a billow crown (lit).
