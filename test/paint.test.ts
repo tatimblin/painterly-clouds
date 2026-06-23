@@ -42,7 +42,7 @@ describe("SvgFilterPaint", () => {
     expect(svg!.querySelector("feTurbulence")).not.toBeNull();
     expect(svg!.querySelector("feDisplacementMap")).not.toBeNull();
     expect(svg!.querySelector("feGaussianBlur")).not.toBeNull();
-    expect(svg!.querySelector("feDiffuseLighting")).not.toBeNull();
+    expect(svg!.querySelector("feSpecularLighting")).not.toBeNull();
     expect(svg!.querySelector("feDistantLight")).not.toBeNull();
   });
 

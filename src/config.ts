@@ -114,9 +114,11 @@ export function applyControls(config: Config, controls: Controls): Config {
     // output band (~[-0.6, 0.6] after normalization) so it never empties.
     threshold: lerp(0.32, -0.18, puffiness),
     gain: lerp(0.45, 0.62, puffiness),
-    // High detail → more octaves + slightly higher base frequency.
-    octaves: Math.round(lerp(2, 6, detail)),
-    frequency: lerp(2.2, 3.6, detail),
+    // High detail → more octaves + slightly higher base frequency. Base
+    // frequency is kept low so the threshold carves one cohesive billow mass
+    // rather than many disconnected islands.
+    octaves: Math.round(lerp(2, 5, detail)),
+    frequency: lerp(1.2, 2.0, detail),
   };
 }
 
@@ -127,7 +129,7 @@ export function applyControls(config: Config, controls: Controls): Config {
  */
 export function controlsFromConfig(config: Config): Controls {
   const puffiness = clamp((0.32 - config.threshold) / (0.32 - -0.18), 0, 1);
-  const detail = clamp((config.octaves - 2) / (6 - 2), 0, 1);
+  const detail = clamp((config.octaves - 2) / (5 - 2), 0, 1);
   return { puffiness, detail };
 }
 

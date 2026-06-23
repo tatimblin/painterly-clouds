@@ -15,7 +15,7 @@
 //! 3. Stitch segments into closed rings by matching endpoints.
 
 use crate::noise::FbmParams;
-use crate::rng::Permutation;
+use crate::Field;
 
 /// A single contour ring: a closed loop of `(x, y)` points in field space.
 pub type Ring = Vec<(f32, f32)>;
@@ -194,22 +194,8 @@ pub fn generate_geometry(
     params: &FbmParams,
     threshold: f32,
 ) -> Geometry {
-    let perm = Permutation::from_seed(seed);
-    let mut samples = Vec::with_capacity(width * height);
-    let inv_w = 1.0 / width as f32;
-    let inv_h = 1.0 / height as f32;
-    for y in 0..height {
-        for x in 0..width {
-            samples.push(crate::noise::fbm(
-                &perm,
-                x as f32 * inv_w,
-                y as f32 * inv_h,
-                params,
-            ));
-        }
-    }
-
-    let rings = extract_rings(&samples, width, height, threshold);
+    let field = Field::generate(width, height, seed, params);
+    let rings = extract_rings(&field.samples, width, height, threshold);
 
     let mut points = Vec::new();
     let mut ring_lengths = Vec::with_capacity(rings.len());

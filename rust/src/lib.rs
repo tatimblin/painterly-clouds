@@ -55,14 +55,14 @@ impl Field {
     }
 }
 
-/// Order-sensitive FNV-1a hash over the field's raw `f32` bit patterns.
+/// Order-sensitive FNV-1a hash over a slice's raw `f32` bit patterns.
 ///
 /// Hashing the IEEE-754 bits (not the float values) means any last-ULP
 /// difference between native and WASM builds changes the hash — exactly the
 /// drift the determinism contract must catch.
-pub fn field_hash(field: &Field) -> u64 {
+fn fnv1a_f32(data: &[f32]) -> u64 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for &s in &field.samples {
+    for &s in data {
         for byte in s.to_bits().to_le_bytes() {
             h ^= byte as u64;
             h = h.wrapping_mul(0x0000_0100_0000_01b3);
@@ -71,17 +71,15 @@ pub fn field_hash(field: &Field) -> u64 {
     h
 }
 
-/// Same FNV-1a hash over a flat point array — used by the contour-level
-/// determinism test (geometry boundary, not just the field).
+/// Hash of a generated field — the field-level determinism checkpoint.
+pub fn field_hash(field: &Field) -> u64 {
+    fnv1a_f32(&field.samples)
+}
+
+/// Hash of a flat contour point array — the geometry-level determinism
+/// checkpoint (covers marching-squares edge interpolation, not just the field).
 pub fn points_hash(points: &[f32]) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for &s in points {
-        for byte in s.to_bits().to_le_bytes() {
-            h ^= byte as u64;
-            h = h.wrapping_mul(0x0000_0100_0000_01b3);
-        }
-    }
-    h
+    fnv1a_f32(points)
 }
 
 // ---------------------------------------------------------------------------

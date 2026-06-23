@@ -20,7 +20,7 @@
  * sprite-baking stage takes over (deferred — see PaintStage).
  */
 
-import type { PaintInput, PaintStage } from "./PaintStage.js";
+import type { Palette, PaintInput, PaintStage } from "./PaintStage.js";
 import { geometryToPath } from "../geometry.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -36,11 +36,15 @@ export class SvgFilterPaint implements PaintStage {
     const res = geometry.resolution || 100;
 
     const svg = this.ensureSvg(container, res);
+    // Apply the palette before any early return so the sky gradient is always
+    // painted — including the empty-geometry case, which returns early below.
+    this.applyPalette(svg, palette);
+
     const d = geometryToPath(geometry);
 
-    // Empty-geometry state (doc review): no rings means no cloud. Render the
-    // sky alone and surface a non-error empty marker rather than a blank box,
-    // so a slider pushed to an extreme reads as "no cloud here" intentionally.
+    // No rings means no cloud. Render the sky alone and surface a non-error
+    // empty marker rather than a blank box, so a slider pushed to an extreme
+    // reads as "no cloud here" intentionally.
     const cloud = svg.querySelector<SVGPathElement>(`#${this.id}-cloud`);
     const emptyMark = svg.querySelector<SVGTextElement>(`#${this.id}-empty`);
     if (!cloud || !emptyMark) return;
@@ -60,8 +64,6 @@ export class SvgFilterPaint implements PaintStage {
     // texture within one engine).
     const turb = svg.querySelector(`#${this.id}-turb`);
     turb?.setAttribute("seed", String(seedToTurbulenceSeed(geometry.seed)));
-
-    this.applyPalette(svg, palette);
   }
 
   dispose(container: HTMLElement): void {
@@ -98,30 +100,42 @@ export class SvgFilterPaint implements PaintStage {
           <stop offset="1" stop-color="var(--sky-bottom)" />
         </linearGradient>
 
-        <filter id="${id}-painterly" x="-20%" y="-20%" width="140%" height="140%"
+        <!-- Cloud body: bright sunlit top fading to a cool shadowed underside,
+             the value structure the artist references lead with. -->
+        <linearGradient id="${id}-body" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="var(--highlight)" />
+          <stop offset="0.55" stop-color="var(--highlight)" />
+          <stop offset="1" stop-color="var(--shadow)" />
+        </linearGradient>
+
+        <!-- Edge billows: turbulence displaces the clean silhouette into
+             cauliflower lobes, then a light blur softens it to a painted edge.
+             Operates on the alpha of the gradient-filled path, so the white→blue
+             body shading is preserved through the filter. -->
+        <filter id="${id}-painterly" x="-25%" y="-25%" width="150%" height="150%"
                 color-interpolation-filters="sRGB">
-          <!-- 2: edge billows — turbulence perturbs the clean silhouette -->
-          <feTurbulence id="${id}-turb" type="fractalNoise" baseFrequency="0.02"
-                        numOctaves="4" seed="0" stitchTiles="stitch" result="noise" />
-          <feDisplacementMap in="SourceGraphic" in2="noise" scale="6"
+          <feTurbulence id="${id}-turb" type="fractalNoise" baseFrequency="0.06 0.07"
+                        numOctaves="5" seed="0" stitchTiles="stitch" result="noise" />
+          <feDisplacementMap in="SourceGraphic" in2="noise" scale="5"
                              xChannelSelector="R" yChannelSelector="G" result="rough" />
-          <!-- 1: soft base mass -->
-          <feGaussianBlur in="rough" stdDeviation="1.1" result="soft" />
-          <!-- 3 + 4: form fill + value refinement via top-right lighting -->
-          <feDiffuseLighting in="soft" surfaceScale="2.2" diffuseConstant="1"
-                             lighting-color="var(--highlight)" result="lit">
-            <feDistantLight azimuth="225" elevation="58" />
-          </feDiffuseLighting>
-          <feComposite in="lit" in2="soft" operator="in" result="litMass" />
+          <feGaussianBlur in="rough" stdDeviation="0.5" result="soft" />
+          <!-- Lift the sunlit tops: a soft specular highlight keyed top-right,
+               composited only where the cloud already is. -->
+          <feSpecularLighting in="soft" surfaceScale="3" specularConstant="0.7"
+                              specularExponent="14" lighting-color="var(--highlight)"
+                              result="spec">
+            <feDistantLight azimuth="235" elevation="62" />
+          </feSpecularLighting>
+          <feComposite in="spec" in2="soft" operator="in" result="specMass" />
           <feMerge>
             <feMergeNode in="soft" />
-            <feMergeNode in="litMass" />
+            <feMergeNode in="specMass" />
           </feMerge>
         </filter>
       </defs>
 
       <rect x="0" y="0" width="${res}" height="${res}" fill="url(#${id}-sky)" />
-      <path id="${id}-cloud" d="" fill="var(--shadow)"
+      <path id="${id}-cloud" d="" fill="url(#${id}-body)"
             filter="url(#${id}-painterly)" visibility="hidden" />
       <text id="${id}-empty" x="50%" y="50%" text-anchor="middle"
             fill="rgba(255,255,255,0.6)" font-size="${res * 0.05}"
@@ -130,7 +144,7 @@ export class SvgFilterPaint implements PaintStage {
   }
 
   /** Push palette colors in as CSS custom properties the markup references. */
-  private applyPalette(svg: SVGSVGElement, palette: PaintInput["palette"]): void {
+  private applyPalette(svg: SVGSVGElement, palette: Palette): void {
     svg.style.setProperty("--sky-top", palette.skyTop);
     svg.style.setProperty("--sky-bottom", palette.skyBottom);
     svg.style.setProperty("--highlight", palette.highlight);

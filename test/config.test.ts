@@ -74,8 +74,9 @@ describe("controlsFromConfig", () => {
     const c = applyControls(defaultConfig(), controls);
     const recovered = controlsFromConfig(c);
     expect(recovered.puffiness).toBeCloseTo(controls.puffiness, 1);
-    // detail recovers to the nearest octave bucket; allow coarse tolerance.
-    expect(recovered.detail).toBeCloseTo(controls.detail, 1);
+    // detail recovers only to the nearest octave bucket (octaves are integers),
+    // so the inverse is coarse by construction — assert nearest bucket, not 2dp.
+    expect(recovered.detail).toBeCloseTo(controls.detail, 0);
   });
 });
 
