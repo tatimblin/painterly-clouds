@@ -1,0 +1,151 @@
+/**
+ * Cloud generation config — the durable, copyable contract.
+ *
+ * `Config` holds the raw generation parameters the WASM core consumes. The demo
+ * authoring UI does not expose these directly (that would be "raw noise math");
+ * it exposes two intuitively-labeled {@link Controls} — puffiness and detail —
+ * and maps them onto the raw params via {@link applyControls}. Keeping the
+ * controls, their ranges, and the mapping here means the slider UI and the
+ * generator read from one source of truth.
+ *
+ * `version` is bumped only on a breaking change to the config shape. Additive
+ * fields (e.g. future multi-cloud "sky" settings) do not bump it, so today's
+ * `{ config, seed }` payloads keep working as the schema grows.
+ */
+export interface Config {
+  /** Config schema version. Bumped on breaking changes only. */
+  version: number;
+  /** Grid resolution the noise field is sampled at. Higher = finer silhouette. */
+  resolution: number;
+  /** Base noise frequency (number of billows across the field). */
+  frequency: number;
+  /** fBm octave count. More octaves = finer edge detail. */
+  octaves: number;
+  /** Per-octave frequency multiplier. */
+  lacunarity: number;
+  /** Per-octave amplitude falloff. */
+  gain: number;
+  /** Iso-threshold. Higher carves a smaller, tighter cloud. */
+  threshold: number;
+}
+
+/** Current config schema version. */
+export const CONFIG_VERSION = 1;
+
+/** A numeric parameter's inclusive range and default, for slider construction. */
+export interface Range {
+  min: number;
+  max: number;
+  default: number;
+  /** Suggested slider step. */
+  step: number;
+}
+
+/**
+ * Semantic, user-facing controls. These are what the demo slider panel exposes;
+ * they are mapped onto raw {@link Config} params by {@link applyControls}.
+ */
+export interface Controls {
+  /** 0..1 — how full and billowy the cloud mass is. */
+  puffiness: number;
+  /** 0..1 — how much fine lobe detail the silhouette carries. */
+  detail: number;
+}
+
+/** Inclusive ranges for the semantic controls. The slider UI reads these. */
+export const CONTROL_RANGES: Record<keyof Controls, Range> = {
+  puffiness: { min: 0, max: 1, default: 0.55, step: 0.01 },
+  detail: { min: 0, max: 1, default: 0.5, step: 0.01 },
+};
+
+/** Linear interpolation helper. */
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+/** Clamp `n` into `[lo, hi]`. */
+function clamp(n: number, lo: number, hi: number): number {
+  return Math.min(hi, Math.max(lo, n));
+}
+
+/**
+ * The default config — a balanced cloud. Built by applying the default controls
+ * so the demo's initial slider positions and the default cloud always agree.
+ */
+export function defaultConfig(): Config {
+  return applyControls(baseConfig(), {
+    puffiness: CONTROL_RANGES.puffiness.default,
+    detail: CONTROL_RANGES.detail.default,
+  });
+}
+
+/** The fixed scaffold the controls are layered onto. */
+function baseConfig(): Config {
+  return {
+    version: CONFIG_VERSION,
+    resolution: 96,
+    frequency: 3,
+    octaves: 4,
+    lacunarity: 2,
+    gain: 0.5,
+    threshold: 0.1,
+  };
+}
+
+/**
+ * Map semantic controls onto raw generation params. Pure: returns a new Config.
+ *
+ * - **puffiness** drives the iso-threshold inversely: more puffiness lowers the
+ *   threshold, so more of the field clears the bar and the mass reads fuller.
+ *   It also nudges gain up slightly so lower octaves dominate (rounder lobes).
+ * - **detail** drives octave count (and a touch of frequency): more detail adds
+ *   higher-frequency octaves, producing finer cauliflower lobes on the rim.
+ *
+ * Ranges are chosen so both extremes still produce a visible, non-empty cloud
+ * (puffiness never pushes the threshold above the fBm range).
+ */
+export function applyControls(config: Config, controls: Controls): Config {
+  const puffiness = clamp(controls.puffiness, 0, 1);
+  const detail = clamp(controls.detail, 0, 1);
+
+  return {
+    ...config,
+    // High puffiness → low threshold (fuller cloud). Stays within the fBm
+    // output band (~[-0.6, 0.6] after normalization) so it never empties.
+    threshold: lerp(0.32, -0.18, puffiness),
+    gain: lerp(0.45, 0.62, puffiness),
+    // High detail → more octaves + slightly higher base frequency.
+    octaves: Math.round(lerp(2, 6, detail)),
+    frequency: lerp(2.2, 3.6, detail),
+  };
+}
+
+/**
+ * Recover approximate control values from a config — used so the demo's sliders
+ * can be positioned when a config is loaded (e.g. pasted back in). Inverse of
+ * the puffiness/detail mappings above; lossy for hand-edited configs.
+ */
+export function controlsFromConfig(config: Config): Controls {
+  const puffiness = clamp((0.32 - config.threshold) / (0.32 - -0.18), 0, 1);
+  const detail = clamp((config.octaves - 2) / (6 - 2), 0, 1);
+  return { puffiness, detail };
+}
+
+/**
+ * Validate and normalize a config. Clamps numeric fields to sane bounds and
+ * fills missing fields from the default, so a hand-edited or older pasted config
+ * still generates rather than throwing. Returns a fully-populated Config.
+ */
+export function normalizeConfig(input: Partial<Config> | undefined): Config {
+  const base = defaultConfig();
+  if (!input) return base;
+  return {
+    version: input.version ?? base.version,
+    resolution: clamp(Math.round(input.resolution ?? base.resolution), 16, 512),
+    frequency: clamp(input.frequency ?? base.frequency, 0.1, 16),
+    octaves: clamp(Math.round(input.octaves ?? base.octaves), 1, 10),
+    lacunarity: clamp(input.lacunarity ?? base.lacunarity, 1, 4),
+    gain: clamp(input.gain ?? base.gain, 0.1, 0.9),
+    threshold: clamp(input.threshold ?? base.threshold, -1, 1),
+  };
+}
