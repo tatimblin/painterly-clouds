@@ -141,8 +141,10 @@ pub fn generate(config: JsValue, seed: f64) -> Result<JsValue, JsValue> {
         gain: params.gain,
     };
 
-    // Seed is f64 at the boundary (JS number); fold to u64 for the RNG.
-    let seed_u64 = seed.to_bits();
+    // Seed is f64 at the boundary (a JS number). Interpret it as an integer
+    // seed value — `as u64` saturates (NaN/negative → 0, huge → u64::MAX) and is
+    // deterministic — so seed `n` from JS matches seed `n` in the native core.
+    let seed_u64 = seed as u64;
 
     let geo = contour::generate_geometry(res, res, seed_u64, &fbm_params, params.threshold);
 

@@ -1,0 +1,127 @@
+/**
+ * painterly-clouds authoring demo.
+ *
+ * This is the authoring tool — NOT part of the published package. It drives the
+ * package's `mount()` from a small custom control panel and lets you copy the
+ * resulting `{ config, seed }` to paste into a real project.
+ *
+ * A custom panel (not lil-gui) is deliberate: lil-gui exposes raw numeric noise
+ * params, which is exactly the "raw noise math" the design brief rules out. The
+ * panel here exposes two intuitively-labeled controls (Puffiness, Detail).
+ */
+import {
+  applyControls,
+  controlsFromConfig,
+  defaultConfig,
+  mount,
+  type CloudHandle,
+  type Config,
+  type Controls,
+} from "../src/index.js";
+
+const stage = document.getElementById("stage") as HTMLElement;
+const cloudEl = document.getElementById("cloud") as HTMLElement;
+const controlsEl = document.getElementById("controls") as HTMLFieldSetElement;
+
+const puffinessEl = document.getElementById("puffiness") as HTMLInputElement;
+const detailEl = document.getElementById("detail") as HTMLInputElement;
+const puffinessVal = document.getElementById("puffiness-val") as HTMLElement;
+const detailVal = document.getElementById("detail-val") as HTMLElement;
+const seedEl = document.getElementById("seed") as HTMLInputElement;
+const reseedEl = document.getElementById("reseed") as HTMLButtonElement;
+const copyEl = document.getElementById("copy") as HTMLButtonElement;
+
+// --- demo state --------------------------------------------------------------
+
+let controls: Controls = controlsFromConfig(defaultConfig());
+let seed = 1;
+let handle: CloudHandle | null = null;
+
+/** Current config derived from the live controls. */
+function currentConfig(): Config {
+  return applyControls(defaultConfig(), controls);
+}
+
+/** Sync slider thumbs + readouts to the current control values. */
+function syncInputs(): void {
+  puffinessEl.value = String(controls.puffiness);
+  detailEl.value = String(controls.detail);
+  puffinessVal.textContent = controls.puffiness.toFixed(2);
+  detailVal.textContent = controls.detail.toFixed(2);
+  seedEl.value = String(seed);
+}
+
+/** Re-render the cloud from current state. Latest-wins is handled by mount(). */
+function render(): void {
+  handle?.update({ config: currentConfig(), seed });
+}
+
+// --- control wiring ----------------------------------------------------------
+
+puffinessEl.addEventListener("input", () => {
+  controls = { ...controls, puffiness: Number(puffinessEl.value) };
+  puffinessVal.textContent = controls.puffiness.toFixed(2);
+  render();
+});
+
+detailEl.addEventListener("input", () => {
+  controls = { ...controls, detail: Number(detailEl.value) };
+  detailVal.textContent = controls.detail.toFixed(2);
+  render();
+});
+
+// Seed commits on change (blur / Enter), not per keystroke, and is validated to
+// a non-negative integer — typing mid-number never fires a half-baked re-gen.
+seedEl.addEventListener("change", () => {
+  const parsed = Math.floor(Number(seedEl.value));
+  seed = Number.isFinite(parsed) && parsed >= 0 ? parsed : seed;
+  seedEl.value = String(seed);
+  render();
+});
+
+reseedEl.addEventListener("click", () => {
+  seed = Math.floor(Math.random() * 1_000_000);
+  seedEl.value = String(seed);
+  render();
+});
+
+// Clipboard copy with explicit success/failure feedback (design review).
+copyEl.addEventListener("click", async () => {
+  const payload = JSON.stringify({ config: currentConfig(), seed }, null, 2);
+  try {
+    await navigator.clipboard.writeText(payload);
+    flashCopy("ok", "Copied!");
+  } catch {
+    // Clipboard can fail on non-HTTPS / permission denial — say so, don't fail
+    // silently. The payload is logged so the user can still grab it.
+    console.warn("Clipboard write failed. Config + seed:\n" + payload);
+    flashCopy("err", "Copy failed — see console");
+  }
+});
+
+function flashCopy(state: "ok" | "err", label: string): void {
+  const original = "Copy config + seed";
+  copyEl.dataset.state = state;
+  copyEl.textContent = label;
+  setTimeout(() => {
+    copyEl.dataset.state = "";
+    copyEl.textContent = original;
+  }, 1600);
+}
+
+// --- boot --------------------------------------------------------------------
+
+async function boot(): Promise<void> {
+  syncInputs();
+  // Controls stay disabled and the stage shows "Initializing…" until the WASM
+  // core has loaded and the first cloud has painted (design-review loading state).
+  handle = await mount(cloudEl, { config: currentConfig(), seed });
+  stage.dataset.loading = "false";
+  controlsEl.disabled = false;
+}
+
+boot().catch((err) => {
+  stage.dataset.loading = "false";
+  stage.textContent = "Failed to initialize the cloud generator. See console.";
+  console.error(err);
+});
