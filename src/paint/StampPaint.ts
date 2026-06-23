@@ -49,28 +49,63 @@ export class StampPaint implements PaintStage {
     const stamps = decodeStamps(geometry.stamps);
     const group = svg.querySelector<SVGGElement>(`#${this.id}-cloud`);
     const spec = svg.querySelector<SVGGElement>(`#${this.id}-spec`);
-    const maskBody = svg.querySelector<SVGGElement>(`#${this.id}-mask-body`);
-    const grain = svg.querySelector<SVGRectElement>(`#${this.id}-grain-rect`);
     const emptyMark = svg.querySelector<SVGTextElement>(`#${this.id}-empty`);
-    if (!group || !spec || !maskBody || !grain || !emptyMark) return;
+    if (!group || !spec || !emptyMark) return;
 
     // Empty state: no stamps means no cloud at these settings.
     if (stamps.length === 0) {
       group.replaceChildren();
       spec.replaceChildren();
-      maskBody.replaceChildren();
       group.setAttribute("visibility", "hidden");
       spec.setAttribute("visibility", "hidden");
-      grain.setAttribute("visibility", "hidden");
       emptyMark.setAttribute("visibility", "visible");
       return;
     }
     group.setAttribute("visibility", "visible");
     spec.setAttribute("visibility", "visible");
-    grain.setAttribute("visibility", "visible");
     emptyMark.setAttribute("visibility", "hidden");
 
-    this.renderStamps(group, spec, maskBody, stamps);
+    this.updateGrain(svg, group, input.texture ?? 0);
+    this.renderStamps(group, spec, stamps);
+  }
+
+  /**
+   * Map the texture amount (0..1) onto the body filter's grain. One slider moves
+   * both knobs: 0 turns grain off entirely (clean tones); rising texture makes
+   * the grain stronger AND finer (higher baseFrequency + more octaves), the
+   * daniel.do high-frequency film-grain look.
+   */
+  private updateGrain(svg: SVGSVGElement, group: SVGGElement, texture: number): void {
+    const t = texture < 0 ? 0 : texture > 1 ? 1 : texture;
+    const turb = svg.querySelector(`#${this.id}-grain-turb`);
+    const amount = svg.querySelector(`#${this.id}-grain-amount`);
+    if (!turb || !amount) return;
+
+    if (t <= 0.001) {
+      // No grain: bypass the color-burn by zeroing the noise alpha. (Cheaper and
+      // safer than rebuilding the filter graph each drag.)
+      amount.setAttribute(
+        "values",
+        "0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0",
+      );
+      group.dataset.texture = "0";
+      return;
+    }
+
+    // Fineness: very high baseFrequency so the grain is a tiny sandpaper
+    // speckle, not large fuzzy blobs. Rises 2.2 → 3.5 with texture; single
+    // octave keeps each speck a crisp dot rather than a soft cluster.
+    const freq = 2.2 + 1.3 * t;
+    turb.setAttribute("baseFrequency", fmt(freq));
+    turb.setAttribute("numOctaves", "1");
+    // Strength: scale the noise alpha. color-burn is aggressive, so keep the
+    // alpha low — even a little reads as paint tooth; too much crushes to black.
+    const a = 0.04 + 0.22 * t; // 0.04 .. 0.26
+    amount.setAttribute(
+      "values",
+      `0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 ${fmt(a)} 0`,
+    );
+    group.dataset.texture = fmt(t);
   }
 
   dispose(container: HTMLElement): void {
@@ -146,51 +181,41 @@ export class StampPaint implements PaintStage {
           <stop offset="1" stop-color="var(--highlight)" stop-opacity="0" />
         </radialGradient>
 
-        <!-- Paintbrush texture — ANISOTROPIC streaks, not isotropic grain. A
-             low x / high y baseFrequency stretches the noise into short
-             roughly-horizontal drag marks, like a flat brush pulled across the
-             form. Overlaid at low opacity, masked to the cloud. Seeded. -->
-        <filter id="${id}-grain" x="0" y="0" width="100%" height="100%">
-          <!-- Brush streaks: stretched anisotropic noise (flat-brush drag). -->
-          <feTurbulence type="fractalNoise" baseFrequency="0.08 0.55" numOctaves="4"
-                        seed="0" stitchTiles="stitch" result="streak" />
-          <!-- Fine chalky grain: high-frequency isotropic speckle, for tooth. -->
-          <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2"
-                        seed="7" stitchTiles="stitch" result="speck" />
-          <!-- Blend the two so the texture is streaky AND grainy. -->
-          <feBlend in="streak" in2="speck" mode="multiply" result="tex" />
-          <feColorMatrix in="tex" type="matrix"
-            values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1.4 0" result="na" />
-        </filter>
-
-        <!-- Bristle edge — frizzes the clean blob silhouette into hairy
-             drybrush marks. Fine turbulence drives a small displacement of the
-             whole cloud body, breaking the smooth rim into bristles. -->
-        <filter id="${id}-bristle" x="-8%" y="-8%" width="116%" height="116%">
+        <!-- Body filter: bristle edge + daniel.do-style film grain, chained.
+             (1) Bristle: fine turbulence displaces the whole body, frizzing the
+                 smooth rim into hairy drybrush marks.
+             (2) Grain (daniel.do/article/making-noisy-svgs): high-frequency
+                 fractalNoise, clipped to the body's own alpha, reduced to alpha
+                 via luminanceToAlpha, then color-burn blended back over the body
+                 so the grain is TINTED by the cloud's own tones (film grain that
+                 textures the paint), not grey speckle laid on top.
+             The feTurbulence baseFrequency/numOctaves and the grain's alpha
+             strength are rewritten per-render from the texture value (see
+             updateGrain); this markup carries the default. -->
+        <filter id="${id}-body-fx" x="-8%" y="-8%" width="116%" height="116%"
+                color-interpolation-filters="sRGB">
           <feTurbulence type="fractalNoise" baseFrequency="0.45 0.5" numOctaves="3"
                         seed="0" stitchTiles="stitch" result="bn" />
           <feDisplacementMap in="SourceGraphic" in2="bn" scale="2.0"
-                             xChannelSelector="R" yChannelSelector="G" />
+                             xChannelSelector="R" yChannelSelector="G"
+                             result="shape" />
+          <feTurbulence id="${id}-grain-turb" type="fractalNoise"
+                        baseFrequency="0.7" numOctaves="2" seed="11"
+                        stitchTiles="stitch" result="gn" />
+          <feComposite in="gn" in2="shape" operator="in" result="gclip" />
+          <feColorMatrix id="${id}-grain-amount" in="gclip" type="matrix"
+            values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="ga" />
+          <feBlend in="shape" in2="ga" mode="color-burn" />
         </filter>
-
-        <!-- Mask confining the grain to the cloud silhouette: a white copy of
-             the body strokes (filled in renderStamps). -->
-        <mask id="${id}-grain-mask">
-          <g id="${id}-mask-body"></g>
-        </mask>
 
       </defs>
 
       <rect x="0" y="0" width="${res}" height="${res}" fill="url(#${id}-sky)" />
-      <!-- The flat-tone body — hard-edged strokes; the bristle filter frizzes
-           the rim into drybrush marks. -->
-      <g id="${id}-cloud" filter="url(#${id}-bristle)" visibility="hidden"></g>
-      <!-- Sharp lit accents. -->
+      <!-- The flat-tone body — hard-edged strokes; the body filter frizzes the
+           rim and lays in the film grain. -->
+      <g id="${id}-cloud" filter="url(#${id}-body-fx)" visibility="hidden"></g>
+      <!-- Sharp lit accents (unfiltered, stay crisp). -->
       <g id="${id}-spec" visibility="hidden"></g>
-      <!-- Paint grain, clipped to the cloud silhouette via a mask. -->
-      <rect id="${id}-grain-rect" x="0" y="0" width="${res}" height="${res}"
-            filter="url(#${id}-grain)" mask="url(#${id}-grain-mask)"
-            opacity="0.13" visibility="hidden" />
       <text id="${id}-empty" x="50%" y="50%" text-anchor="middle"
             fill="rgba(255,255,255,0.6)" font-size="${res * 0.05}"
             visibility="hidden">no cloud at these settings</text>
@@ -217,7 +242,6 @@ export class StampPaint implements PaintStage {
   private renderStamps(
     group: SVGGElement,
     spec: SVGGElement,
-    maskBody: SVGGElement,
     stamps: Stamp[],
   ): void {
     const id = this.id;
@@ -241,11 +265,9 @@ export class StampPaint implements PaintStage {
       return clamp01(height * 0.7 + s.lit * 0.45 - 0.1);
     };
 
-    // Flat tonal body — one flat tone per stroke by value. The same blob path
-    // doubles as the grain mask (filled white), so grain is confined to the
-    // cloud silhouette.
+    // Flat tonal body — one flat tone per stroke by value. Grain is applied to
+    // this group's own alpha by the body filter, so no separate mask is needed.
     const body: string[] = [];
-    const mask: string[] = [];
     for (let i = 0; i < backToFront.length; i++) {
       const s = backToFront[i];
       const v = value(s);
@@ -259,10 +281,8 @@ export class StampPaint implements PaintStage {
               : `${id}-white`;
       const d = blobPath(s.x, s.y, s.r, i * 2);
       body.push(`<path d="${d}" fill="url(#${tone})" />`);
-      mask.push(`<path d="${d}" fill="#fff" />`);
     }
     group.innerHTML = body.join("");
-    maskBody.innerHTML = mask.join("");
 
     // Sharp lit accents — crisp catch-light on the brightest, most prominent
     // crowns, nudged to the lit upper-right. Lives in the unfiltered `spec`

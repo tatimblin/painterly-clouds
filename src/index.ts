@@ -93,7 +93,7 @@ export async function mount(
     if (myGeneration !== generation) return;
 
     lastGeometry = geometry;
-    stage.paint({ container, geometry, palette });
+    stage.paint({ container, geometry, palette, texture: config.texture });
   };
 
   await render(options);

@@ -25,8 +25,10 @@ const controlsEl = document.getElementById("controls") as HTMLFieldSetElement;
 
 const puffinessEl = document.getElementById("puffiness") as HTMLInputElement;
 const detailEl = document.getElementById("detail") as HTMLInputElement;
+const textureEl = document.getElementById("texture") as HTMLInputElement;
 const puffinessVal = document.getElementById("puffiness-val") as HTMLElement;
 const detailVal = document.getElementById("detail-val") as HTMLElement;
+const textureVal = document.getElementById("texture-val") as HTMLElement;
 const seedEl = document.getElementById("seed") as HTMLInputElement;
 const reseedEl = document.getElementById("reseed") as HTMLButtonElement;
 const copyEl = document.getElementById("copy") as HTMLButtonElement;
@@ -46,8 +48,10 @@ function currentConfig(): Config {
 function syncInputs(): void {
   puffinessEl.value = String(controls.puffiness);
   detailEl.value = String(controls.detail);
+  textureEl.value = String(controls.texture);
   puffinessVal.textContent = controls.puffiness.toFixed(2);
   detailVal.textContent = controls.detail.toFixed(2);
+  textureVal.textContent = controls.texture.toFixed(2);
   seedEl.value = String(seed);
 }
 
@@ -67,6 +71,12 @@ puffinessEl.addEventListener("input", () => {
 detailEl.addEventListener("input", () => {
   controls = { ...controls, detail: Number(detailEl.value) };
   detailVal.textContent = controls.detail.toFixed(2);
+  render();
+});
+
+textureEl.addEventListener("input", () => {
+  controls = { ...controls, texture: Number(textureEl.value) };
+  textureVal.textContent = controls.texture.toFixed(2);
   render();
 });
 

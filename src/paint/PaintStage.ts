@@ -42,6 +42,9 @@ export interface PaintInput {
   geometry: Geometry;
   /** Look/lighting parameters. */
   palette: Palette;
+  /** Paint-grain texture amount, 0..1 (from config). Defaults to 0 when absent
+   *  — a paint stage may ignore it. */
+  texture?: number;
 }
 
 /** A render backend: geometry + palette + container → painted cloud. */

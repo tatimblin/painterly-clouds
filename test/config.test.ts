@@ -6,7 +6,13 @@ import {
   controlsFromConfig,
   defaultConfig,
   normalizeConfig,
+  type Controls,
 } from "../src/config.js";
+
+/** Build a Controls object, defaulting texture so tests can omit it. */
+function ctl(c: { puffiness: number; detail: number; texture?: number }): Controls {
+  return { texture: 0.5, ...c };
+}
 
 describe("defaultConfig", () => {
   it("validates and carries the current version", () => {
@@ -17,10 +23,10 @@ describe("defaultConfig", () => {
   });
 
   it("agrees with the default control positions", () => {
-    const fromDefaults = applyControls(defaultConfig(), {
+    const fromDefaults = applyControls(defaultConfig(), ctl({
       puffiness: CONTROL_RANGES.puffiness.default,
       detail: CONTROL_RANGES.detail.default,
-    });
+    }));
     expect(fromDefaults.threshold).toBeCloseTo(defaultConfig().threshold, 5);
     expect(fromDefaults.octaves).toBe(defaultConfig().octaves);
   });
@@ -29,22 +35,22 @@ describe("defaultConfig", () => {
 describe("applyControls", () => {
   it("higher puffiness lowers the threshold (fuller cloud)", () => {
     const base = defaultConfig();
-    const low = applyControls(base, { puffiness: 0.1, detail: 0.5 });
-    const high = applyControls(base, { puffiness: 0.9, detail: 0.5 });
+    const low = applyControls(base, ctl({ puffiness: 0.1, detail: 0.5 }));
+    const high = applyControls(base, ctl({ puffiness: 0.9, detail: 0.5 }));
     expect(high.threshold).toBeLessThan(low.threshold);
   });
 
   it("higher detail adds octaves", () => {
     const base = defaultConfig();
-    const low = applyControls(base, { puffiness: 0.5, detail: 0.0 });
-    const high = applyControls(base, { puffiness: 0.5, detail: 1.0 });
+    const low = applyControls(base, ctl({ puffiness: 0.5, detail: 0.0 }));
+    const high = applyControls(base, ctl({ puffiness: 0.5, detail: 1.0 }));
     expect(high.octaves).toBeGreaterThan(low.octaves);
   });
 
   it("both control extremes keep the threshold within the fBm band", () => {
     const base = defaultConfig();
     for (const puffiness of [0, 0.25, 0.5, 0.75, 1]) {
-      const c = applyControls(base, { puffiness, detail: 0.5 });
+      const c = applyControls(base, ctl({ puffiness, detail: 0.5 }));
       // fBm output is normalized to ~[-0.6, 0.6]; threshold must stay inside so
       // neither extreme produces a guaranteed-empty or guaranteed-full cloud.
       expect(c.threshold).toBeLessThan(0.6);
@@ -54,8 +60,8 @@ describe("applyControls", () => {
 
   it("clamps out-of-range control values", () => {
     const base = defaultConfig();
-    const over = applyControls(base, { puffiness: 5, detail: -3 });
-    const atMax = applyControls(base, { puffiness: 1, detail: 0 });
+    const over = applyControls(base, ctl({ puffiness: 5, detail: -3 }));
+    const atMax = applyControls(base, ctl({ puffiness: 1, detail: 0 }));
     expect(over.threshold).toBeCloseTo(atMax.threshold, 5);
     expect(over.octaves).toBe(atMax.octaves);
   });
@@ -63,20 +69,41 @@ describe("applyControls", () => {
   it("is pure — does not mutate the input config", () => {
     const base = defaultConfig();
     const snapshot = { ...base };
-    applyControls(base, { puffiness: 0.9, detail: 0.9 });
+    applyControls(base, ctl({ puffiness: 0.9, detail: 0.9 }));
     expect(base).toEqual(snapshot);
   });
 });
 
 describe("controlsFromConfig", () => {
   it("round-trips control values through a config", () => {
-    const controls = { puffiness: 0.7, detail: 0.75 };
+    const controls = ctl({ puffiness: 0.7, detail: 0.75, texture: 0.3 });
     const c = applyControls(defaultConfig(), controls);
     const recovered = controlsFromConfig(c);
     expect(recovered.puffiness).toBeCloseTo(controls.puffiness, 1);
     // detail recovers only to the nearest octave bucket (octaves are integers),
     // so the inverse is coarse by construction — assert nearest bucket, not 2dp.
     expect(recovered.detail).toBeCloseTo(controls.detail, 0);
+    // texture is identity, so it round-trips exactly.
+    expect(recovered.texture).toBeCloseTo(0.3, 5);
+  });
+});
+
+describe("texture", () => {
+  it("defaultConfig carries the default texture", () => {
+    expect(defaultConfig().texture).toBeCloseTo(CONTROL_RANGES.texture.default, 5);
+  });
+
+  it("applyControls passes texture straight through, clamped to [0,1]", () => {
+    const base = defaultConfig();
+    expect(applyControls(base, ctl({ puffiness: 0.5, detail: 0.5, texture: 0.8 })).texture).toBeCloseTo(0.8, 5);
+    expect(applyControls(base, ctl({ puffiness: 0.5, detail: 0.5, texture: 5 })).texture).toBe(1);
+    expect(applyControls(base, ctl({ puffiness: 0.5, detail: 0.5, texture: -2 })).texture).toBe(0);
+  });
+
+  it("normalizeConfig clamps texture and fills it when missing", () => {
+    expect(normalizeConfig({ texture: 9 }).texture).toBe(1);
+    expect(normalizeConfig({ texture: -9 }).texture).toBe(0);
+    expect(normalizeConfig({ frequency: 4 }).texture).toBeCloseTo(defaultConfig().texture, 5);
   });
 });
 

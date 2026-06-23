@@ -216,4 +216,29 @@ describe("StampPaint", () => {
     stage.dispose(container);
     expect(container.querySelector("svg")).toBeNull();
   });
+
+  it("texture drives the grain: 0 = no burn, >0 = noise alpha applied", () => {
+    const container = document.createElement("div");
+    const stage = new StampPaint();
+    const turbAlpha = () => {
+      const m = container.querySelector('[id$="-grain-amount"]')!;
+      // The 4th-row alpha-scale entry of the feColorMatrix (index 18).
+      return Number(m.getAttribute("values")!.trim().split(/\s+/)[18]);
+    };
+
+    // texture 0 → noise alpha zeroed (clean tones, no grain).
+    stage.paint({ container, geometry: squareGeometry(), palette: DEFAULT_PALETTE, texture: 0 });
+    expect(turbAlpha()).toBe(0);
+
+    // texture 1 → grain applied (alpha scale clearly above 0). color-burn is
+    // aggressive, so the alpha is intentionally small — assert > 0.1, not huge.
+    stage.paint({ container, geometry: squareGeometry(), palette: DEFAULT_PALETTE, texture: 1 });
+    const strong = turbAlpha();
+    expect(strong).toBeGreaterThan(0.1);
+
+    // texture 0.5 → weaker than full.
+    stage.paint({ container, geometry: squareGeometry(), palette: DEFAULT_PALETTE, texture: 0.5 });
+    expect(turbAlpha()).toBeLessThan(strong);
+    expect(turbAlpha()).toBeGreaterThan(0);
+  });
 });
