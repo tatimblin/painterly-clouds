@@ -52,13 +52,17 @@ export interface PaintStage {
   dispose(container: HTMLElement): void;
 }
 
-/** The default painterly palette, matching the reference images. */
+/** The default painterly palette.
+ *
+ * Sampled directly from `docs/reference/cloud-single-billow.webp` (3.4k cloud
+ * pixels, brightness-ranked) so the tone ramp matches the reference: the sunlit
+ * tops are a soft cyan-white (not pure white), and the shadows stay vividly blue
+ * rather than going grey. */
 export const DEFAULT_PALETTE: Palette = {
-  skyTop: "#1b4dff",
-  skyBottom: "#6ea8ff",
-  highlight: "#ffffff",
-  // A cool mid-blue for the cloud's shadowed undersides and the crevices
-  // between billows — dark enough for clear value contrast against the white
-  // tops, light enough that the cloud still reads as predominantly bright.
-  shadow: "#8fb0e0",
+  skyTop: "#062efe",
+  skyBottom: "#3784fe",
+  highlight: "#eefbff", // sunlit cloud tops
+  pale: "#bde0ff", // pale upper body
+  mid: "#9dc7ff", // mid lower body
+  shadow: "#72b0fe", // shadowed underside / creases
 };

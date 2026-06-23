@@ -146,15 +146,31 @@ export class StampPaint implements PaintStage {
           <stop offset="1" stop-color="var(--highlight)" stop-opacity="0" />
         </radialGradient>
 
-        <!-- Fine paint grain — high-frequency monochrome noise. Overlaid at low
-             opacity and clipped to the cloud, it breaks up the flat tone fills
-             so they read as painted, not digitally smooth. Seeded for
-             determinism. -->
+        <!-- Paintbrush texture — ANISOTROPIC streaks, not isotropic grain. A
+             low x / high y baseFrequency stretches the noise into short
+             roughly-horizontal drag marks, like a flat brush pulled across the
+             form. Overlaid at low opacity, masked to the cloud. Seeded. -->
         <filter id="${id}-grain" x="0" y="0" width="100%" height="100%">
+          <!-- Brush streaks: stretched anisotropic noise (flat-brush drag). -->
+          <feTurbulence type="fractalNoise" baseFrequency="0.08 0.55" numOctaves="4"
+                        seed="0" stitchTiles="stitch" result="streak" />
+          <!-- Fine chalky grain: high-frequency isotropic speckle, for tooth. -->
           <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2"
-                        seed="0" stitchTiles="stitch" result="n" />
-          <feColorMatrix in="n" type="matrix"
-            values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="na" />
+                        seed="7" stitchTiles="stitch" result="speck" />
+          <!-- Blend the two so the texture is streaky AND grainy. -->
+          <feBlend in="streak" in2="speck" mode="multiply" result="tex" />
+          <feColorMatrix in="tex" type="matrix"
+            values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1.4 0" result="na" />
+        </filter>
+
+        <!-- Bristle edge — frizzes the clean blob silhouette into hairy
+             drybrush marks. Fine turbulence drives a small displacement of the
+             whole cloud body, breaking the smooth rim into bristles. -->
+        <filter id="${id}-bristle" x="-8%" y="-8%" width="116%" height="116%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.45 0.5" numOctaves="3"
+                        seed="0" stitchTiles="stitch" result="bn" />
+          <feDisplacementMap in="SourceGraphic" in2="bn" scale="2.0"
+                             xChannelSelector="R" yChannelSelector="G" />
         </filter>
 
         <!-- Mask confining the grain to the cloud silhouette: a white copy of
@@ -166,15 +182,15 @@ export class StampPaint implements PaintStage {
       </defs>
 
       <rect x="0" y="0" width="${res}" height="${res}" fill="url(#${id}-sky)" />
-      <!-- The flat-tone body — hard-edged strokes, no blur, so tone regions meet
-           at crisp boundaries. -->
-      <g id="${id}-cloud" visibility="hidden"></g>
+      <!-- The flat-tone body — hard-edged strokes; the bristle filter frizzes
+           the rim into drybrush marks. -->
+      <g id="${id}-cloud" filter="url(#${id}-bristle)" visibility="hidden"></g>
       <!-- Sharp lit accents. -->
       <g id="${id}-spec" visibility="hidden"></g>
       <!-- Paint grain, clipped to the cloud silhouette via a mask. -->
       <rect id="${id}-grain-rect" x="0" y="0" width="${res}" height="${res}"
             filter="url(#${id}-grain)" mask="url(#${id}-grain-mask)"
-            opacity="0.06" visibility="hidden" />
+            opacity="0.13" visibility="hidden" />
       <text id="${id}-empty" x="50%" y="50%" text-anchor="middle"
             fill="rgba(255,255,255,0.6)" font-size="${res * 0.05}"
             visibility="hidden">no cloud at these settings</text>
