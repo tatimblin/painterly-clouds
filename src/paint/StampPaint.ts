@@ -22,7 +22,6 @@
 
 import {
   DEFAULT_PALETTE,
-  TONE_RAMP,
   type Palette,
   type PaintInput,
   type PaintStage,
@@ -54,10 +53,13 @@ export class StampPaint implements PaintStage {
 
     const svg = this.ensureSvg(container, res);
     // Colors control → number of tone bands. 0 → 2 bands (graphic/posterized),
-    // 1 → 8 bands (smooth gradation). The band colors are sampled from the
-    // reference tone ramp; only the COUNT changes with the slider.
+    // 1 → 8 bands (smooth gradation). Only the COUNT changes with the slider.
     const bands = 2 + Math.round((input.colorVariety ?? 0) * 6); // 2..8
-    this.applyPalette(svg, palette, bands);
+    // The cloud tone ramp is generated from the Hue control + the cloud's seed
+    // (so reseeding gives a fresh-but-related palette); a custom palette opts
+    // out and keeps its explicit tones.
+    const ramp = makeToneRamp(palette, input.hue ?? 0.4, geometry.seed ?? 0);
+    this.applyPalette(svg, ramp, bands);
 
     const stamps = decodeStamps(geometry.stamps);
     const group = svg.querySelector<SVGGElement>(`#${this.id}-cloud`);
@@ -92,7 +94,7 @@ export class StampPaint implements PaintStage {
     const dir = clamp01(input.lightIntensity ?? 0);
     const theta = (input.sunAngle ?? 0.28) * Math.PI * 2;
     const sun = { x: Math.cos(theta), y: Math.sin(theta) };
-    this.renderStamps(group, spec, stamps, bands, sun, dir);
+    this.renderStamps(group, spec, stamps, bands, sun, dir, input.toneBalance ?? 0.3);
   }
 
   /**
@@ -289,6 +291,7 @@ export class StampPaint implements PaintStage {
     bands: number,
     sun: { x: number; y: number },
     dir: number,
+    toneBalance: number,
   ): void {
     const id = this.id;
 
@@ -332,16 +335,19 @@ export class StampPaint implements PaintStage {
     // the tie-break so big masses sit behind smaller lobes at equal value.
     const backToFront = [...valued].sort((a, b) => a.v - b.v || b.s.r - a.s.r);
 
-    // Flat tonal body — one flat tone per stroke, quantized into `bands` levels
-    // by value. More bands = smoother gradation; fewer = posterized/graphic.
-    // Grain is applied to this group's own alpha by the body filter. The level
-    // is kept per stamp so shadow accents can darken RELATIVE to it (a crease is
-    // a step down from the local tone, not a jump to absolute shadow).
+    // Flat tonal body — one flat tone per stroke, quantized into `bands` levels.
+    // The value is biased by toneBalance BEFORE banding (banding only — the raw
+    // value still drives draw order + lighting): a gamma < 1 raises mid values
+    // so more stamps land in the high/pale bands and fewer in the low/saturated
+    // bands, making the saturated tones thin accents and letting the pale tones
+    // dominate (the reference look). Grain is applied to this group's own alpha
+    // by the body filter. The level is kept per stamp so shadow accents can
+    // darken RELATIVE to it (a crease is a step down from the local tone).
     const body: string[] = [];
     const levelOf = new Map<Stamp, number>();
     for (let i = 0; i < backToFront.length; i++) {
       const { s, v } = backToFront[i];
-      const level = Math.min(bands - 1, Math.floor(v * bands));
+      const level = Math.min(bands - 1, Math.floor(applyBias(v, toneBalance) * bands));
       levelOf.set(s, level);
       const d = blobPath(s.x, s.y, s.r, i * 2);
       body.push(`<path d="${d}" fill="url(#${id}-band-${level})" />`);
@@ -407,11 +413,11 @@ export class StampPaint implements PaintStage {
    * midpoint from the cloud tone ramp (shadow → highlight). Generated per render
    * so the Colors slider can change the band count live.
    */
-  private applyPalette(svg: SVGSVGElement, palette: Palette, bands: number): void {
-    svg.style.setProperty("--sky-top", palette.skyTop);
-    svg.style.setProperty("--sky-bottom", palette.skyBottom);
+  private applyPalette(svg: SVGSVGElement, ramp: ToneRamp, bands: number): void {
+    svg.style.setProperty("--sky-top", ramp.skyTop);
+    svg.style.setProperty("--sky-bottom", ramp.skyBottom);
     // Also expose the brightest tone for the sharp-highlight accent.
-    svg.style.setProperty("--highlight", toneRampAt(1, palette));
+    svg.style.setProperty("--highlight", ramp.at(1));
 
     const bandsGroup = svg.querySelector(`#${this.id}-bands`);
     if (!bandsGroup) return;
@@ -420,7 +426,7 @@ export class StampPaint implements PaintStage {
     for (let b = 0; b < n; b++) {
       // Band b spans value [b/n, (b+1)/n); sample its color at the midpoint.
       const t = (b + 0.5) / n;
-      const color = toneRampAt(t, palette);
+      const color = ramp.at(t);
       defs +=
         `<radialGradient id="${this.id}-band-${b}" cx="0.5" cy="0.5" r="0.5">` +
         `<stop offset="0" stop-color="${color}" stop-opacity="1" />` +
@@ -432,30 +438,71 @@ export class StampPaint implements PaintStage {
   }
 }
 
-/**
- * Cloud tone color at value `t` (0 = shadow, 1 = highlight), interpolated within
- * the reference-sampled saturated ramp. A non-default palette overrides the four
- * ramp anchors with its own tones so custom palettes still work.
- */
-function toneRampAt(t: number, palette: Palette): string {
-  const v = t < 0 ? 0 : t > 1 ? 1 : t;
-  // Anchors low→high. Default uses the reference TONE_RAMP (shadow→highlight);
-  // a custom palette overrides with its own shadow→highlight tones.
-  const anchors = isDefaultPalette(palette)
-    ? TONE_RAMP
-    : [
-        palette.shadow,
-        palette.mid ?? mixHex(palette.shadow, palette.highlight, 0.45),
-        palette.pale ?? mixHex(palette.shadow, palette.highlight, 0.78),
-        palette.highlight,
-      ];
-  const seg = v * (anchors.length - 1);
-  const i = Math.min(anchors.length - 2, Math.floor(seg));
-  return mixHex(anchors[i], anchors[i + 1], seg - i);
+/** A resolved cloud tone ramp: the sky colors plus a shadow→highlight tone
+ *  function `at(t)` (0 = shadow, 1 = highlight). */
+interface ToneRamp {
+  skyTop: string;
+  skyBottom: string;
+  at(t: number): string;
 }
 
-/** True when the palette is the package default (so the colorVariety reference
- *  ramp drives the tones). A caller supplying custom tone colors opts out. */
+// The blue cloud family the generated hue is confined to (degrees).
+const HUE_MIN = 190; // cyan
+const HUE_MAX = 255; // indigo / violet edge
+const HUE_DRIFT = 18; // teal-low → lavender-high rotation across the ramp
+
+/**
+ * Build the cloud tone ramp.
+ *
+ * For the package default palette the ramp is GENERATED from the Hue control
+ * and the cloud's seed: hue picks a base color in the blue family (cyan→indigo),
+ * and the ramp drifts from a vivid, slightly-darker shadow toward a desaturated,
+ * near-white, slightly-violet highlight — the reference's teal-low → lavender-
+ * high character. The seed adds a small, bounded, deterministic jitter so each
+ * cloud's palette is fresh but in-family. A consumer that passes a CUSTOM
+ * palette opts out and keeps their explicit shadow/mid/pale/highlight tones.
+ */
+function makeToneRamp(palette: Palette, hue: number, seed: number): ToneRamp {
+  const sky = { skyTop: palette.skyTop, skyBottom: palette.skyBottom };
+
+  if (isDefaultPalette(palette)) {
+    const baseHue = HUE_MIN + clamp01(hue) * (HUE_MAX - HUE_MIN);
+    // Two decorrelated seed draws: a small base-hue jitter (±5°) and a small
+    // shadow-saturation jitter (±0.05), both bounded to stay in-family.
+    const seededHue = baseHue + (hash01(seed * 2654435761) - 0.5) * 10;
+    const shadowSat = clamp01(0.92 + (hash01(seed * 40503 + 17) - 0.5) * 0.1);
+    return {
+      ...sky,
+      at(t: number): string {
+        const v = clamp01(t);
+        const h = seededHue + v * HUE_DRIFT;
+        const s = shadowSat + (0.3 - shadowSat) * v; // vivid shadow → washed top
+        const l = 0.62 + (0.97 - 0.62) * Math.pow(v, 0.85); // dark → near-white
+        return hslToHex(h, s, l);
+      },
+    };
+  }
+
+  // Custom palette: interpolate within the consumer's explicit anchors.
+  const anchors = [
+    palette.shadow,
+    palette.mid ?? mixHex(palette.shadow, palette.highlight, 0.45),
+    palette.pale ?? mixHex(palette.shadow, palette.highlight, 0.78),
+    palette.highlight,
+  ];
+  return {
+    ...sky,
+    at(t: number): string {
+      const v = t < 0 ? 0 : t > 1 ? 1 : t;
+      const seg = v * (anchors.length - 1);
+      const i = Math.min(anchors.length - 2, Math.floor(seg));
+      return mixHex(anchors[i], anchors[i + 1], seg - i);
+    },
+  };
+}
+
+/** True when the palette is the package default (so the generated hue ramp
+ *  drives the tones). A caller supplying custom tone colors opts out. */
 function isDefaultPalette(p: Palette): boolean {
   return (
     p.highlight === DEFAULT_PALETTE.highlight &&
@@ -463,6 +510,40 @@ function isDefaultPalette(p: Palette): boolean {
     p.mid === DEFAULT_PALETTE.mid &&
     p.pale === DEFAULT_PALETTE.pale
   );
+}
+
+/** Monotonic gamma bias on a value in [0,1], used to redistribute band AREA.
+ *  toneBalance 0 → gamma 0.35 (raises mid values → pale tones dominate, saturated
+ *  tones become thin accents); 1 → gamma 1 (identity → even spread). */
+function applyBias(v: number, toneBalance: number): number {
+  const gamma = 0.35 + 0.65 * clamp01(toneBalance);
+  return Math.pow(clamp01(v), gamma);
+}
+
+/** HSL (h in degrees, s/l in [0,1]) → `#rrggbb`. Output is in-gamut for valid
+ *  inputs; inputs are clamped so no channel overflows. */
+function hslToHex(h: number, s: number, l: number): string {
+  h = ((h % 360) + 360) % 360;
+  s = clamp01(s);
+  l = clamp01(l);
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const hp = h / 60;
+  const x = c * (1 - Math.abs((hp % 2) - 1));
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  if (hp < 1) [r, g, b] = [c, x, 0];
+  else if (hp < 2) [r, g, b] = [x, c, 0];
+  else if (hp < 3) [r, g, b] = [0, c, x];
+  else if (hp < 4) [r, g, b] = [0, x, c];
+  else if (hp < 5) [r, g, b] = [x, 0, c];
+  else [r, g, b] = [c, 0, x];
+  const m = l - c / 2;
+  const hx = (n: number) =>
+    Math.round((n + m) * 255)
+      .toString(16)
+      .padStart(2, "0");
+  return `#${hx(r)}${hx(g)}${hx(b)}`;
 }
 
 /** Decode the flat `[x, y, r, lit, nx, ny, ...]` stamp array (stride 6). */

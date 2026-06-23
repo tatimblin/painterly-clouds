@@ -409,4 +409,75 @@ describe("StampPaint", () => {
     // With intensity 0 the sun angle is inert — same paint as the legacy look.
     expect(bandLevels(b)).toEqual(bandLevels(a));
   });
+
+  /** The stop-colors of the generated tone bands, low→high. */
+  const bandColors = (container: HTMLElement): string[] =>
+    [...container.querySelectorAll('[id*="-band-"]')]
+      .map((g) => ({
+        i: Number(g.id.match(/-band-(\d+)$/)![1]),
+        color: g.querySelector("stop")!.getAttribute("stop-color")!,
+      }))
+      .sort((a, b) => a.i - b.i)
+      .map((e) => e.color);
+
+  it("Hue changes the generated band colors", () => {
+    const stage = new StampPaint();
+    const base = { geometry: squareGeometry(), palette: DEFAULT_PALETTE, colorVariety: 1 };
+
+    const cool = document.createElement("div");
+    stage.paint({ container: cool, ...base, hue: 0 });
+    const warm = document.createElement("div");
+    stage.paint({ container: warm, ...base, hue: 1 });
+
+    // Same band count, but the generated colors differ across the hue range.
+    expect(bandColors(cool)).not.toEqual(bandColors(warm));
+  });
+
+  it("the generated ramp goes shadow→highlight (dark low band, near-white top)", () => {
+    const container = document.createElement("div");
+    new StampPaint().paint({
+      container,
+      geometry: squareGeometry(),
+      palette: DEFAULT_PALETTE,
+      colorVariety: 1,
+    });
+    const colors = bandColors(container);
+    const lum = (hex: string) => {
+      const n = parseInt(hex.slice(1), 16);
+      return ((n >> 16) & 255) + ((n >> 8) & 255) + (n & 255);
+    };
+    // The top band is markedly lighter than the bottom band.
+    expect(lum(colors[colors.length - 1])).toBeGreaterThan(lum(colors[0]));
+  });
+
+  it("the same hue + seed is deterministic; a different seed varies the palette", () => {
+    const stage = new StampPaint();
+    const base = { palette: DEFAULT_PALETTE, colorVariety: 1, hue: 0.4 };
+
+    const a = document.createElement("div");
+    stage.paint({ container: a, geometry: squareGeometry(7), ...base });
+    const a2 = document.createElement("div");
+    stage.paint({ container: a2, geometry: squareGeometry(7), ...base });
+    // Same seed → identical generated colors.
+    expect(bandColors(a)).toEqual(bandColors(a2));
+
+    const b = document.createElement("div");
+    stage.paint({ container: b, geometry: squareGeometry(999), ...base });
+    // Different seed → subtle per-cloud variation, so the palette shifts.
+    expect(bandColors(b)).not.toEqual(bandColors(a));
+  });
+
+  it("Tone balance shifts area toward the pale bands (lower = more pale)", () => {
+    const stage = new StampPaint();
+    const base = { geometry: squareGeometry(), palette: DEFAULT_PALETTE, colorVariety: 1 };
+
+    const even = document.createElement("div");
+    stage.paint({ container: even, ...base, toneBalance: 1 }); // identity banding
+    const pale = document.createElement("div");
+    stage.paint({ container: pale, ...base, toneBalance: 0 }); // strong pale-dominance
+
+    const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+    // Light-dominant biasing raises values, so stamps land in higher bands.
+    expect(mean(bandLevels(pale))).toBeGreaterThan(mean(bandLevels(even)));
+  });
 });

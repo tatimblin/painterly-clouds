@@ -38,9 +38,17 @@ export interface Config {
   /** Grain color (`#rrggbb`). The sand tooth is painted in this color over the
    *  mid-tones. Not a numeric Control — the demo tracks it separately. */
   grainColor: string;
-  /** Color variety, 0..1. 0 = the muted blue tone ramp; 1 = the more saturated
-   *  ramp (both sampled from the reference). Mixes between them. */
+  /** Color variety, 0..1 → the number of tone bands the cloud is quantized into
+   *  (2 = posterized/graphic, 8 = smooth gradation). Only the band COUNT changes,
+   *  not the hue. */
   colorVariety: number;
+  /** Base cloud hue, 0..1 → a position within the blue cloud family (cyan →
+   *  indigo). The seed adds subtle per-cloud variation around it. */
+  hue: number;
+  /** Tone balance, 0..1. Redistributes how much AREA each tone layer occupies.
+   *  0 = light/pale tones dominate, saturated tones are thin accents (the
+   *  reference look); 1 = an even spread across the value range. */
+  toneBalance: number;
   /** Sun direction, 0..1 → a full 360° arc (screen space, y down: 0.25 = sun
    *  straight below, lighting billow undersides). Only affects the look when
    *  lightIntensity > 0. */
@@ -87,8 +95,12 @@ export interface Controls {
   grainSize: number;
   /** 0..1 — grain contrast, soft → stark sandy. */
   grainContrast: number;
-  /** 0..1 — color variety, muted → saturated reference ramp. */
+  /** 0..1 — color variety = number of tone bands (2..8). */
   colorVariety: number;
+  /** 0..1 — base cloud hue within the blue family (cyan → indigo). */
+  hue: number;
+  /** 0..1 — tone balance: light-dominant (reference) → even spread. */
+  toneBalance: number;
   /** 0..1 — sun direction (full 360° arc). */
   sunAngle: number;
   /** 0..1 — directional light intensity, flat/overcast → hard sun. */
@@ -103,6 +115,10 @@ export const CONTROL_RANGES: Record<keyof Controls, Range> = {
   grainSize: { min: 0, max: 1, default: 0.35, step: 0.01 },
   grainContrast: { min: 0, max: 1, default: 0.7, step: 0.01 },
   colorVariety: { min: 0, max: 1, default: 0.4, step: 0.01 },
+  // Hue ~0.40 reproduces the reference blue (≈216°). Tone balance defaults to
+  // 0.3 so the light/pale tones dominate and saturated tones stay thin accents.
+  hue: { min: 0, max: 1, default: 0.4, step: 0.01 },
+  toneBalance: { min: 0, max: 1, default: 0.3, step: 0.01 },
   // Sun direction defaults to ~0.28 (down and slightly to one side), matching
   // the reference's low sun. Intensity defaults to 0 so the package look is
   // unchanged unless a consumer opts in.
@@ -132,6 +148,8 @@ export function defaultConfig(): Config {
     grainSize: CONTROL_RANGES.grainSize.default,
     grainContrast: CONTROL_RANGES.grainContrast.default,
     colorVariety: CONTROL_RANGES.colorVariety.default,
+    hue: CONTROL_RANGES.hue.default,
+    toneBalance: CONTROL_RANGES.toneBalance.default,
     sunAngle: CONTROL_RANGES.sunAngle.default,
     lightIntensity: CONTROL_RANGES.lightIntensity.default,
   });
@@ -152,6 +170,8 @@ function baseConfig(): Config {
     grainContrast: CONTROL_RANGES.grainContrast.default,
     grainColor: DEFAULT_GRAIN_COLOR,
     colorVariety: CONTROL_RANGES.colorVariety.default,
+    hue: CONTROL_RANGES.hue.default,
+    toneBalance: CONTROL_RANGES.toneBalance.default,
     sunAngle: CONTROL_RANGES.sunAngle.default,
     lightIntensity: CONTROL_RANGES.lightIntensity.default,
   };
@@ -180,6 +200,8 @@ export function applyControls(config: Config, controls: Controls): Config {
     grainSize: clamp(controls.grainSize, 0, 1),
     grainContrast: clamp(controls.grainContrast, 0, 1),
     colorVariety: clamp(controls.colorVariety, 0, 1),
+    hue: clamp(controls.hue, 0, 1),
+    toneBalance: clamp(controls.toneBalance, 0, 1),
     sunAngle: clamp(controls.sunAngle, 0, 1),
     lightIntensity: clamp(controls.lightIntensity, 0, 1),
     // High puffiness → low threshold (fuller cloud). Stays within the fBm
@@ -209,6 +231,8 @@ export function controlsFromConfig(config: Config): Controls {
     grainSize: clamp(config.grainSize, 0, 1),
     grainContrast: clamp(config.grainContrast, 0, 1),
     colorVariety: clamp(config.colorVariety, 0, 1),
+    hue: clamp(config.hue, 0, 1),
+    toneBalance: clamp(config.toneBalance, 0, 1),
     sunAngle: clamp(config.sunAngle, 0, 1),
     lightIntensity: clamp(config.lightIntensity, 0, 1),
   };
@@ -235,6 +259,8 @@ export function normalizeConfig(input: Partial<Config> | undefined): Config {
     grainContrast: clamp(input.grainContrast ?? base.grainContrast, 0, 1),
     grainColor: isHexColor(input.grainColor) ? input.grainColor : base.grainColor,
     colorVariety: clamp(input.colorVariety ?? base.colorVariety, 0, 1),
+    hue: clamp(input.hue ?? base.hue, 0, 1),
+    toneBalance: clamp(input.toneBalance ?? base.toneBalance, 0, 1),
     sunAngle: clamp(input.sunAngle ?? base.sunAngle, 0, 1),
     lightIntensity: clamp(input.lightIntensity ?? base.lightIntensity, 0, 1),
   };

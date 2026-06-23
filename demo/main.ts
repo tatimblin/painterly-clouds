@@ -26,6 +26,8 @@ const controlsEl = document.getElementById("controls") as HTMLFieldSetElement;
 const puffinessEl = document.getElementById("puffiness") as HTMLInputElement;
 const detailEl = document.getElementById("detail") as HTMLInputElement;
 const colorsEl = document.getElementById("colors") as HTMLInputElement;
+const hueEl = document.getElementById("hue") as HTMLInputElement;
+const toneBalanceEl = document.getElementById("tone-balance") as HTMLInputElement;
 const textureEl = document.getElementById("texture") as HTMLInputElement;
 const grainSizeEl = document.getElementById("grain-size") as HTMLInputElement;
 const grainContrastEl = document.getElementById("grain-contrast") as HTMLInputElement;
@@ -35,6 +37,8 @@ const sunAngleEl = document.getElementById("sun-angle") as HTMLInputElement;
 const puffinessVal = document.getElementById("puffiness-val") as HTMLElement;
 const detailVal = document.getElementById("detail-val") as HTMLElement;
 const colorsVal = document.getElementById("colors-val") as HTMLElement;
+const hueVal = document.getElementById("hue-val") as HTMLElement;
+const toneBalanceVal = document.getElementById("tone-balance-val") as HTMLElement;
 const textureVal = document.getElementById("texture-val") as HTMLElement;
 const grainSizeVal = document.getElementById("grain-size-val") as HTMLElement;
 const grainContrastVal = document.getElementById("grain-contrast-val") as HTMLElement;
@@ -67,12 +71,16 @@ function syncInputs(): void {
   puffinessEl.value = String(controls.puffiness);
   detailEl.value = String(controls.detail);
   colorsEl.value = String(controls.colorVariety);
+  hueEl.value = String(controls.hue);
+  toneBalanceEl.value = String(controls.toneBalance);
   textureEl.value = String(controls.texture);
   grainSizeEl.value = String(controls.grainSize);
   grainContrastEl.value = String(controls.grainContrast);
   puffinessVal.textContent = controls.puffiness.toFixed(2);
   detailVal.textContent = controls.detail.toFixed(2);
   colorsVal.textContent = controls.colorVariety.toFixed(2);
+  hueVal.textContent = controls.hue.toFixed(2);
+  toneBalanceVal.textContent = controls.toneBalance.toFixed(2);
   textureVal.textContent = controls.texture.toFixed(2);
   grainSizeVal.textContent = controls.grainSize.toFixed(2);
   grainContrastVal.textContent = controls.grainContrast.toFixed(2);
@@ -106,6 +114,18 @@ detailEl.addEventListener("input", () => {
 colorsEl.addEventListener("input", () => {
   controls = { ...controls, colorVariety: Number(colorsEl.value) };
   colorsVal.textContent = controls.colorVariety.toFixed(2);
+  render();
+});
+
+hueEl.addEventListener("input", () => {
+  controls = { ...controls, hue: Number(hueEl.value) };
+  hueVal.textContent = controls.hue.toFixed(2);
+  render();
+});
+
+toneBalanceEl.addEventListener("input", () => {
+  controls = { ...controls, toneBalance: Number(toneBalanceEl.value) };
+  toneBalanceVal.textContent = controls.toneBalance.toFixed(2);
   render();
 });
 

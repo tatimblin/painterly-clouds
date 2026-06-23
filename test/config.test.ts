@@ -17,6 +17,8 @@ function ctl(c: {
   grainSize?: number;
   grainContrast?: number;
   colorVariety?: number;
+  hue?: number;
+  toneBalance?: number;
   sunAngle?: number;
   lightIntensity?: number;
 }): Controls {
@@ -25,6 +27,8 @@ function ctl(c: {
     grainSize: 0.35,
     grainContrast: 0.7,
     colorVariety: 0.4,
+    hue: 0.4,
+    toneBalance: 0.3,
     sunAngle: 0.28,
     lightIntensity: 0,
     ...c,
@@ -170,6 +174,36 @@ describe("colorVariety", () => {
     expect(normalizeConfig({ colorVariety: 9 }).colorVariety).toBe(1);
     expect(normalizeConfig({ colorVariety: -9 }).colorVariety).toBe(0);
     expect(normalizeConfig({ frequency: 4 }).colorVariety).toBeCloseTo(defaultConfig().colorVariety, 5);
+  });
+});
+
+describe("hue / toneBalance", () => {
+  it("default config carries both color knobs", () => {
+    expect(defaultConfig().hue).toBeCloseTo(CONTROL_RANGES.hue.default, 5);
+    expect(defaultConfig().toneBalance).toBeCloseTo(CONTROL_RANGES.toneBalance.default, 5);
+  });
+
+  it("applyControls passes both through, clamped", () => {
+    const base = defaultConfig();
+    const c = applyControls(base, ctl({ puffiness: 0.5, detail: 0.5, hue: 0.7, toneBalance: 0.2 }));
+    expect(c.hue).toBeCloseTo(0.7, 5);
+    expect(c.toneBalance).toBeCloseTo(0.2, 5);
+    expect(applyControls(base, ctl({ puffiness: 0.5, detail: 0.5, hue: 9 })).hue).toBe(1);
+    expect(applyControls(base, ctl({ puffiness: 0.5, detail: 0.5, toneBalance: -9 })).toneBalance).toBe(0);
+  });
+
+  it("round-trips through controlsFromConfig", () => {
+    const c = applyControls(defaultConfig(), ctl({ puffiness: 0.5, detail: 0.5, hue: 0.62, toneBalance: 0.8 }));
+    const recovered = controlsFromConfig(c);
+    expect(recovered.hue).toBeCloseTo(0.62, 5);
+    expect(recovered.toneBalance).toBeCloseTo(0.8, 5);
+  });
+
+  it("normalizeConfig clamps and fills both", () => {
+    expect(normalizeConfig({ hue: 9 }).hue).toBe(1);
+    expect(normalizeConfig({ toneBalance: -9 }).toneBalance).toBe(0);
+    expect(normalizeConfig({ frequency: 4 }).hue).toBeCloseTo(defaultConfig().hue, 5);
+    expect(normalizeConfig({ frequency: 4 }).toneBalance).toBeCloseTo(defaultConfig().toneBalance, 5);
   });
 });
 

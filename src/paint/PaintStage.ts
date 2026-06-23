@@ -50,9 +50,15 @@ export interface PaintInput {
   grainContrast?: number;
   /** Grain color (`#rrggbb`) — the tint of the mid-tone tooth. */
   grainColor?: string;
-  /** Color variety, 0..1: mixes the cloud tone ramp from the muted reference
-   *  ramp (0) toward the saturated reference ramp (1). */
+  /** Color variety, 0..1 → the number of tone bands (2..8) the cloud value
+   *  range is quantized into. Only the band count changes, not the hue. */
   colorVariety?: number;
+  /** Base cloud hue, 0..1 → a position within the blue cloud family (cyan →
+   *  indigo). The cloud's seed adds subtle per-cloud variation around it. */
+  hue?: number;
+  /** Tone balance, 0..1: 0 = light/pale tones dominate and saturated tones are
+   *  thin accents (the reference look); 1 = an even spread across the bands. */
+  toneBalance?: number;
   /** Sun direction, 0..1 → a full 360° arc (screen space, y down). Drives the
    *  directional shading and the lit/shadow accent offsets. */
   sunAngle?: number;
@@ -83,22 +89,3 @@ export const DEFAULT_PALETTE: Palette = {
   mid: "#9dc7ff", // mid lower body
   shadow: "#72b0fe", // shadowed underside / creases
 };
-
-/** The cloud tone ramp, sampled from the references and ordered SHADOW → HIGHLIGHT
- *  (low value → high). The Colors control quantizes the cloud's value range into
- *  N bands and samples each band's color from this ramp, so more bands reveal
- *  more of these intermediate tones. The cloud is near-monochrome blue, so the
- *  ramp stays in that family — the variation is chroma + subtle hue, all present
- *  in the reference:
- *   - #51b4fe  teal lower-body highlight rgb(81,180,254)
- *   - #84b9fe  saturated mid
- *   - #afbffe  periwinkle rgb(175,191,254) — a cooler/lavender mid-high tone
- *   - #bee1fe  pale upper body
- *   - #e8f6ff  sunlit top */
-export const TONE_RAMP: string[] = [
-  "#51b4fe",
-  "#84b9fe",
-  "#afbffe",
-  "#cfe6ff",
-  "#f4fbff", // sunlit top — near-white so the lit crowns read bright
-];
