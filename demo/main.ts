@@ -28,6 +28,7 @@ const detailEl = document.getElementById("detail") as HTMLInputElement;
 const textureEl = document.getElementById("texture") as HTMLInputElement;
 const grainSizeEl = document.getElementById("grain-size") as HTMLInputElement;
 const grainContrastEl = document.getElementById("grain-contrast") as HTMLInputElement;
+const grainColorEl = document.getElementById("grain-color") as HTMLInputElement;
 const puffinessVal = document.getElementById("puffiness-val") as HTMLElement;
 const detailVal = document.getElementById("detail-val") as HTMLElement;
 const textureVal = document.getElementById("texture-val") as HTMLElement;
@@ -40,12 +41,14 @@ const copyEl = document.getElementById("copy") as HTMLButtonElement;
 // --- demo state --------------------------------------------------------------
 
 let controls: Controls = controlsFromConfig(defaultConfig());
+// grainColor is a string, not a numeric Control — tracked separately.
+let grainColor: string = defaultConfig().grainColor;
 let seed = 1;
 let handle: CloudHandle | null = null;
 
-/** Current config derived from the live controls. */
+/** Current config derived from the live controls + the grain color. */
 function currentConfig(): Config {
-  return applyControls(defaultConfig(), controls);
+  return { ...applyControls(defaultConfig(), controls), grainColor };
 }
 
 /** Sync slider thumbs + readouts to the current control values. */
@@ -60,6 +63,7 @@ function syncInputs(): void {
   textureVal.textContent = controls.texture.toFixed(2);
   grainSizeVal.textContent = controls.grainSize.toFixed(2);
   grainContrastVal.textContent = controls.grainContrast.toFixed(2);
+  grainColorEl.value = grainColor;
   seedEl.value = String(seed);
 }
 
@@ -97,6 +101,11 @@ grainSizeEl.addEventListener("input", () => {
 grainContrastEl.addEventListener("input", () => {
   controls = { ...controls, grainContrast: Number(grainContrastEl.value) };
   grainContrastVal.textContent = controls.grainContrast.toFixed(2);
+  render();
+});
+
+grainColorEl.addEventListener("input", () => {
+  grainColor = grainColorEl.value;
   render();
 });
 

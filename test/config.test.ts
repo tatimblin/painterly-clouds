@@ -142,6 +142,20 @@ describe("grainSize / grainContrast", () => {
   });
 });
 
+describe("grainColor", () => {
+  it("default config carries a hex grain color", () => {
+    expect(defaultConfig().grainColor).toMatch(/^#[0-9a-f]{6}$/i);
+  });
+
+  it("normalizeConfig keeps a valid hex and rejects bad input", () => {
+    expect(normalizeConfig({ grainColor: "#ab12cd" }).grainColor).toBe("#ab12cd");
+    expect(normalizeConfig({ grainColor: "not-a-color" }).grainColor).toBe(
+      defaultConfig().grainColor,
+    );
+    expect(normalizeConfig({ frequency: 4 }).grainColor).toBe(defaultConfig().grainColor);
+  });
+});
+
 describe("normalizeConfig", () => {
   it("fills a full config from undefined", () => {
     expect(normalizeConfig(undefined)).toEqual(defaultConfig());

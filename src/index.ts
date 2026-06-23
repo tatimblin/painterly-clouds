@@ -100,6 +100,7 @@ export async function mount(
       texture: config.texture,
       grainSize: config.grainSize,
       grainContrast: config.grainContrast,
+      grainColor: config.grainColor,
     });
   };
 

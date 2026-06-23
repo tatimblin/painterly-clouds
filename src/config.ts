@@ -35,10 +35,22 @@ export interface Config {
   /** Grain contrast/sharpness, 0..1. Low = soft cloudy speckle; high = stark
    *  sandy grain (the css-tricks contrast-crush). */
   grainContrast: number;
+  /** Grain color (`#rrggbb`). The sand tooth is painted in this color over the
+   *  mid-tones. Not a numeric Control — the demo tracks it separately. */
+  grainColor: string;
 }
 
 /** Current config schema version. */
 export const CONFIG_VERSION = 1;
+
+/** Default grain color — a soft mid-blue that tints the mid-tone tooth without
+ *  fighting the cloud palette. */
+export const DEFAULT_GRAIN_COLOR = "#7fa8e0";
+
+/** A `#rrggbb` validity check for grainColor. */
+function isHexColor(s: unknown): s is string {
+  return typeof s === "string" && /^#[0-9a-fA-F]{6}$/.test(s);
+}
 
 /** A numeric parameter's inclusive range and default, for slider construction. */
 export interface Range {
@@ -112,6 +124,7 @@ function baseConfig(): Config {
     texture: CONTROL_RANGES.texture.default,
     grainSize: CONTROL_RANGES.grainSize.default,
     grainContrast: CONTROL_RANGES.grainContrast.default,
+    grainColor: DEFAULT_GRAIN_COLOR,
   };
 }
 
@@ -185,5 +198,6 @@ export function normalizeConfig(input: Partial<Config> | undefined): Config {
     texture: clamp(input.texture ?? base.texture, 0, 1),
     grainSize: clamp(input.grainSize ?? base.grainSize, 0, 1),
     grainContrast: clamp(input.grainContrast ?? base.grainContrast, 0, 1),
+    grainColor: isHexColor(input.grainColor) ? input.grainColor : base.grainColor,
   };
 }

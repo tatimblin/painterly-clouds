@@ -48,6 +48,8 @@ export interface PaintInput {
   grainSize?: number;
   /** Grain contrast, 0..1 (soft → stark sand). Defaults mid when absent. */
   grainContrast?: number;
+  /** Grain color (`#rrggbb`) — the tint of the mid-tone tooth. */
+  grainColor?: string;
 }
 
 /** A render backend: geometry + palette + container → painted cloud. */

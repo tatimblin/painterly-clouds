@@ -266,4 +266,32 @@ describe("StampPaint", () => {
     const stark = grainSlope(container);
     expect(stark).toBeGreaterThan(soft);
   });
+
+  it("grain is painted in the configured grain color", () => {
+    const container = document.createElement("div");
+    new StampPaint().paint({
+      container,
+      geometry: squareGeometry(),
+      palette: DEFAULT_PALETTE,
+      texture: 1,
+      grainColor: "#abcdef",
+    });
+    const flood = container.querySelector('[id$="-grain-flood"]')!;
+    expect(flood.getAttribute("flood-color")).toBe("#abcdef");
+  });
+
+  it("grain is masked to the mid-tones (hump curve, off at black/white)", () => {
+    const container = document.createElement("div");
+    new StampPaint().paint({
+      container,
+      geometry: squareGeometry(),
+      palette: DEFAULT_PALETTE,
+      texture: 1,
+    });
+    // A feFuncA table "0 1 0" = 0 at black, 1 at mid, 0 at white.
+    const tableFunc = [...container.querySelectorAll("feFuncA")].find(
+      (f) => f.getAttribute("type") === "table",
+    );
+    expect(tableFunc?.getAttribute("tableValues")).toBe("0 1 0");
+  });
 });
