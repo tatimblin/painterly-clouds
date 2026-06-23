@@ -17,7 +17,8 @@
 //! a silently different cloud.
 
 use painterly_clouds::{
-    contour::generate_geometry, field_hash, noise::FbmParams, points_hash, Field,
+    contour::generate_geometry, field_hash, noise::FbmParams, points_hash,
+    stamps::derive_stamps, Field,
 };
 
 /// Fixed parameters for the golden field. Changing these intentionally requires
@@ -49,6 +50,11 @@ const GOLDEN_THRESHOLD: f32 = 0.1;
 /// flagged that marching-squares edge interpolation is float math that must sit
 /// *inside* the golden-hash gate, not after it.
 const GOLDEN_POINTS_HASH: u64 = 0x27a5_0ca0_120d_4155;
+
+/// Recorded hash of the golden stamp array. Extends the determinism net to the
+/// lobe-stamp stage, so the painted-puff structure is reproducible native↔WASM
+/// like the field and contour.
+const GOLDEN_STAMPS_HASH: u64 = 0x61d1_2b1a_9a1e_9636;
 
 #[test]
 fn field_is_deterministic_across_runs() {
@@ -109,6 +115,27 @@ fn geometry_matches_recorded_golden_hash() {
     );
 }
 
+#[test]
+fn stamps_are_deterministic_across_runs() {
+    let p = golden_params();
+    let a = derive_stamps(GOLDEN_W, GOLDEN_H, GOLDEN_SEED, &p, GOLDEN_THRESHOLD);
+    let b = derive_stamps(GOLDEN_W, GOLDEN_H, GOLDEN_SEED, &p, GOLDEN_THRESHOLD);
+    assert_eq!(points_hash(&a), points_hash(&b));
+}
+
+#[test]
+fn stamps_match_recorded_golden_hash() {
+    let p = golden_params();
+    let s = derive_stamps(GOLDEN_W, GOLDEN_H, GOLDEN_SEED, &p, GOLDEN_THRESHOLD);
+    let h = points_hash(&s);
+    assert_eq!(
+        h, GOLDEN_STAMPS_HASH,
+        "golden stamps hash drifted: got {h:#018x}, expected {GOLDEN_STAMPS_HASH:#018x}. \
+         If intentional, update GOLDEN_STAMPS_HASH (and the mirror in \
+         test/determinism.test.ts) to {h:#018x}."
+    );
+}
+
 /// Helper to (re)generate the golden hashes. Run with:
 /// `cargo test print_golden_hash -- --ignored --nocapture`
 #[test]
@@ -119,4 +146,6 @@ fn print_golden_hash() {
     println!("GOLDEN_FIELD_HASH = {:#018x}", field_hash(&field));
     let g = generate_geometry(GOLDEN_W, GOLDEN_H, GOLDEN_SEED, &p, GOLDEN_THRESHOLD);
     println!("GOLDEN_POINTS_HASH = {:#018x}", points_hash(&g.points));
+    let s = derive_stamps(GOLDEN_W, GOLDEN_H, GOLDEN_SEED, &p, GOLDEN_THRESHOLD);
+    println!("GOLDEN_STAMPS_HASH = {:#018x}", points_hash(&s));
 }

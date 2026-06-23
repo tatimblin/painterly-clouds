@@ -26,3 +26,7 @@ pnpm-debug.log*
 
 # vite cache
 .vite/
+
+# scratch screenshots from look iteration (repo-root only; keep docs/reference/)
+/*.png
+.playwright-mcp/

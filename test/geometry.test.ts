@@ -20,6 +20,7 @@ function geom(rings: number[][][]): Geometry {
     bbox: [0, 0, 1, 1],
     resolution: 32,
     seed: 1,
+    stamps: [],
   };
 }
 

@@ -17,6 +17,7 @@ import {
   type PaintStage,
 } from "./paint/PaintStage.js";
 import { SvgFilterPaint } from "./paint/SvgFilterPaint.js";
+import { StampPaint } from "./paint/StampPaint.js";
 
 export type { Config } from "./config.js";
 export {
@@ -36,6 +37,7 @@ export {
   DEFAULT_PALETTE,
 } from "./paint/PaintStage.js";
 export { SvgFilterPaint } from "./paint/SvgFilterPaint.js";
+export { StampPaint } from "./paint/StampPaint.js";
 
 /** Options for {@link mount}. */
 export interface MountOptions {
@@ -73,7 +75,7 @@ export async function mount(
   container: HTMLElement,
   options: MountOptions = {},
 ): Promise<CloudHandle> {
-  const stage = options.paintStage ?? new SvgFilterPaint();
+  const stage = options.paintStage ?? new StampPaint();
   let generation = 0;
   let lastGeometry: Geometry | null = null;
 

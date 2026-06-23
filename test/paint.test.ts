@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect } from "vitest";
 import { SvgFilterPaint } from "../src/paint/SvgFilterPaint.js";
+import { StampPaint } from "../src/paint/StampPaint.js";
 import {
   DEFAULT_PALETTE,
   type PaintInput,
@@ -8,7 +9,7 @@ import {
 } from "../src/paint/PaintStage.js";
 import type { Geometry } from "../src/wasm.js";
 
-/** A square-ish ring geometry for painting. */
+/** A square-ish ring geometry with a few stamps for painting. */
 function squareGeometry(seed = 7): Geometry {
   const ring = [
     [10, 10],
@@ -24,11 +25,20 @@ function squareGeometry(seed = 7): Geometry {
     bbox: [10, 10, 90, 90],
     resolution: 100,
     seed,
+    // A handful of (x, y, r) stamps spanning top to bottom.
+    stamps: [50, 20, 12, 30, 50, 14, 70, 55, 10, 50, 80, 8],
   };
 }
 
 function emptyGeometry(): Geometry {
-  return { points: [], ringLengths: [], bbox: [0, 0, 0, 0], resolution: 100, seed: 1 };
+  return {
+    points: [],
+    ringLengths: [],
+    bbox: [0, 0, 0, 0],
+    resolution: 100,
+    seed: 1,
+    stamps: [],
+  };
 }
 
 describe("SvgFilterPaint", () => {
@@ -121,5 +131,69 @@ describe("PaintStage interface", () => {
     const container = document.createElement("div");
     stub.paint({ container, geometry: squareGeometry(), palette: DEFAULT_PALETTE });
     expect(painted).toBe(1);
+  });
+});
+
+describe("StampPaint", () => {
+  it("renders the sky and the two puff gradients", () => {
+    const container = document.createElement("div");
+    new StampPaint().paint({
+      container,
+      geometry: squareGeometry(),
+      palette: DEFAULT_PALETTE,
+    });
+    const svg = container.querySelector("svg")!;
+    expect(svg).not.toBeNull();
+    // body + highlight radial gradients + sky linear gradient.
+    expect(svg.querySelectorAll("radialGradient").length).toBe(2);
+    expect(svg.querySelector("linearGradient")).not.toBeNull();
+  });
+
+  it("paints a circle per stamp plus highlight caps on upper stamps", () => {
+    const container = document.createElement("div");
+    new StampPaint().paint({
+      container,
+      geometry: squareGeometry(),
+      palette: DEFAULT_PALETTE,
+    });
+    const circles = container.querySelectorAll('[id$="-cloud"] circle');
+    // 4 body puffs + at least one highlight cap on the upper stamps.
+    expect(circles.length).toBeGreaterThan(4);
+  });
+
+  it("hides the cloud and shows the empty marker when there are no stamps", () => {
+    const container = document.createElement("div");
+    new StampPaint().paint({
+      container,
+      geometry: emptyGeometry(),
+      palette: DEFAULT_PALETTE,
+    });
+    const cloud = container.querySelector('[id$="-cloud"]')!;
+    const empty = container.querySelector('[id$="-empty"]')!;
+    expect(cloud.getAttribute("visibility")).toBe("hidden");
+    expect(empty.getAttribute("visibility")).toBe("visible");
+    expect(cloud.querySelectorAll("circle").length).toBe(0);
+  });
+
+  it("re-painting with different stamps swaps the rendered puffs", () => {
+    const container = document.createElement("div");
+    const stage = new StampPaint();
+    stage.paint({ container, geometry: squareGeometry(), palette: DEFAULT_PALETTE });
+    const before = container.querySelector('[id$="-cloud"]')!.innerHTML;
+
+    const g2 = squareGeometry();
+    g2.stamps = [40, 40, 20];
+    stage.paint({ container, geometry: g2, palette: DEFAULT_PALETTE });
+    const after = container.querySelector('[id$="-cloud"]')!.innerHTML;
+    expect(after).not.toBe(before);
+  });
+
+  it("dispose removes the svg", () => {
+    const container = document.createElement("div");
+    const stage = new StampPaint();
+    stage.paint({ container, geometry: squareGeometry(), palette: DEFAULT_PALETTE });
+    expect(container.querySelector("svg")).not.toBeNull();
+    stage.dispose(container);
+    expect(container.querySelector("svg")).toBeNull();
   });
 });

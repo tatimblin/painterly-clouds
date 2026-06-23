@@ -26,6 +26,9 @@ export interface Geometry {
   resolution: number;
   /** Seed echoed back, for seeding feTurbulence to match. */
   seed: number;
+  /** Lobe stamps as a flat `[x0, y0, r0, x1, y1, r1, ...]` array in field-grid
+   *  space. The stamp renderer paints each as a soft radial puff. */
+  stamps: Float32Array | number[];
 }
 
 /** The bound generate function: config + seed → geometry. */

@@ -49,6 +49,18 @@ impl Permutation {
     pub fn at(&self, i: i32) -> u8 {
         self.table[(i & 511) as usize]
     }
+
+    /// Deterministic jitter in `[0, 1)` for an integer cell coordinate pair.
+    ///
+    /// Hashes `(cx, cy, salt)` through the permutation table — pure integer
+    /// lookups, then a single divide to a fraction. Same inputs always yield the
+    /// same value on native and WASM (no transcendentals, no RNG state). Used to
+    /// jitter stamp grid centers off their lattice without periodicity.
+    #[inline]
+    pub fn jitter(&self, cx: i32, cy: i32, salt: i32) -> f32 {
+        let h = self.at(cx + self.at(cy + self.at(salt) as i32) as i32);
+        h as f32 / 256.0
+    }
 }
 
 #[cfg(test)]

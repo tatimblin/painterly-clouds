@@ -210,6 +210,20 @@ fn envelope_bias(x: usize, y: usize, width: usize, height: usize) -> f32 {
     (1.0 - d) * 0.6
 }
 
+/// The "shaped" field: the fBm field plus the base-mass envelope bias. This is
+/// the single deterministic scalar field both the contour and the stamp
+/// derivation read, so the silhouette and the painted lobes always agree.
+pub fn shaped_field(width: usize, height: usize, seed: u64, params: &FbmParams) -> Vec<f32> {
+    let field = Field::generate(width, height, seed, params);
+    let mut shaped = Vec::with_capacity(field.samples.len());
+    for y in 0..height {
+        for x in 0..width {
+            shaped.push(field.samples[y * width + x] + envelope_bias(x, y, width, height));
+        }
+    }
+    shaped
+}
+
 /// Generate cloud geometry: seed + field params + grid + threshold → rings.
 pub fn generate_geometry(
     width: usize,
@@ -218,18 +232,7 @@ pub fn generate_geometry(
     params: &FbmParams,
     threshold: f32,
 ) -> Geometry {
-    let field = Field::generate(width, height, seed, params);
-
-    // Apply the base-mass envelope: noise + elliptical bias. This is what makes
-    // a discrete cloud instead of frame-wide scatter.
-    let mut shaped = Vec::with_capacity(field.samples.len());
-    for y in 0..height {
-        for x in 0..width {
-            let n = field.samples[y * width + x];
-            shaped.push(n + envelope_bias(x, y, width, height));
-        }
-    }
-
+    let shaped = shaped_field(width, height, seed, params);
     let rings = extract_rings(&shaped, width, height, threshold);
 
     let mut points = Vec::new();

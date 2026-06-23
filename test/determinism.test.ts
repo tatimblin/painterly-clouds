@@ -45,8 +45,9 @@ const GOLDEN = {
     threshold: 0.1,
   },
   seed: 1_234_567,
-  // Recorded native hash from rust/tests/determinism.rs GOLDEN_POINTS_HASH.
+  // Recorded native hashes from rust/tests/determinism.rs.
   pointsHash: 0x27a50ca0120d4155n,
+  stampsHash: 0x61d12b1a9a1e9636n,
 };
 
 beforeAll(async () => {
@@ -73,6 +74,11 @@ describe("WASM generate determinism", () => {
   it("matches the native golden hash (no native-vs-WASM float drift)", () => {
     const g = generate(GOLDEN.config, GOLDEN.seed) as { points: Float32Array };
     expect(pointsHash(g.points)).toBe(GOLDEN.pointsHash);
+  });
+
+  it("stamp array matches the native golden hash (native-vs-WASM)", () => {
+    const g = generate(GOLDEN.config, GOLDEN.seed) as { stamps: Float32Array };
+    expect(pointsHash(g.stamps)).toBe(GOLDEN.stampsHash);
   });
 
   it("produces real geometry for the default-ish config", () => {

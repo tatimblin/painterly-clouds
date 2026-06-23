@@ -13,6 +13,7 @@
 pub mod contour;
 pub mod noise;
 pub mod rng;
+pub mod stamps;
 
 use noise::{fbm, FbmParams};
 use rng::Permutation;
@@ -120,6 +121,10 @@ pub struct GeometryOut {
     /// The seed used, echoed back so the renderer can seed `feTurbulence`
     /// from the same value (deterministic texture within one engine).
     pub seed: f64,
+    /// Lobe stamps as a flat `[x0, y0, r0, x1, y1, r1, ...]` array in field-grid
+    /// space. The stamp renderer paints each as a soft radial puff; their
+    /// overlap builds the painterly cloud. Deterministic for a given seed.
+    pub stamps: Vec<f32>,
 }
 
 /// Generate cloud geometry from a config object and seed.
@@ -145,6 +150,7 @@ pub fn generate(config: JsValue, seed: f64) -> Result<JsValue, JsValue> {
     let seed_u64 = seed as u64;
 
     let geo = contour::generate_geometry(res, res, seed_u64, &fbm_params, params.threshold);
+    let stamps = stamps::derive_stamps(res, res, seed_u64, &fbm_params, params.threshold);
 
     let out = GeometryOut {
         points: geo.points,
@@ -152,6 +158,7 @@ pub fn generate(config: JsValue, seed: f64) -> Result<JsValue, JsValue> {
         bbox: geo.bbox,
         resolution: res as u32,
         seed,
+        stamps,
     };
 
     serde_wasm_bindgen::to_value(&out)
