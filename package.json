@@ -35,7 +35,10 @@
     },
     "./package.json": "./package.json"
   },
-  "files": ["dist", "pkg"],
+  "files": [
+    "dist",
+    "pkg"
+  ],
   "engines": {
     "node": ">=18"
   },
@@ -52,6 +55,7 @@
     "prepublishOnly": "npm run build"
   },
   "devDependencies": {
+    "happy-dom": "^20.10.6",
     "lil-gui": "^0.20.0",
     "typescript": "^5.7.0",
     "vite": "^6.0.0",
