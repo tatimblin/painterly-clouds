@@ -28,6 +28,10 @@ export interface Palette {
   highlight: string;
   /** Cool shadowed cloud body / underside. */
   shadow: string;
+  /** Optional intermediate cloud tones between shadow and highlight. When
+   *  omitted, the renderer derives them by mixing shadow→highlight. */
+  mid?: string;
+  pale?: string;
 }
 
 /** Everything a paint stage needs to render one cloud into a container. */

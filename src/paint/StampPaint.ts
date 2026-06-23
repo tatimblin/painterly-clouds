@@ -101,57 +101,43 @@ export class StampPaint implements PaintStage {
           <stop offset="1" stop-color="var(--sky-bottom)" />
         </linearGradient>
 
-        <!-- Strokes are HARD-EDGED, not soft blobs: each gradient holds solid
-             color almost to the rim with a razor-thin anti-alias falloff. Volume
-             comes from how crisp strokes OVERLAP and OCCLUDE, not from blur.
-
-             Value model is INVERTED from a shadow base: the cloud is WHITE by
-             default, and shadow is painted INTO it as accents — matching the
-             reference, which is mostly white with thin shadow in the creases and
-             underside.
-
-             Volume follows the guide's steps 2-4: each billow is a rounded form
-             that is WHITE ON TOP and SHADOWED ON THE BOTTOM. Stacked back-to-
-             front, each billow's shadowed underside becomes the dark crevice
-             above the billow behind it — that is what reads as 3D stacked forms.
-
-             1. BODY-LIT — a lit billow: vertical white(top)→shadow(bottom)
-                gradient (objectBoundingBox, so it maps per blob). Used for crown
-                stamps. The path's lumpy edge is crisp; the gradient gives the
-                top-lit / bottom-shadowed form. -->
-        <linearGradient id="${id}-body-lit" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="var(--highlight)" />
-          <stop offset="0.78" stop-color="var(--highlight)" />
-          <stop offset="1" stop-color="var(--shadow)" />
-        </linearGradient>
-
-        <!-- 2. BODY-SHADE — a valley billow: mostly white but tipping into
-                shadow lower down, so low-prominence billows read as shaded
-                interior without going fully dark. -->
-        <linearGradient id="${id}-body-shade" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="var(--highlight)" />
-          <stop offset="0.5" stop-color="var(--shadow)" />
-          <stop offset="1" stop-color="var(--shadow)" />
-        </linearGradient>
-
-        <!-- 3. SHADOW UNDERLAY — solid shadow blob behind the whole mass, so the
-                base and lower-left underside stay shaded. -->
-        <radialGradient id="${id}-shadow" cx="0.5" cy="0.5" r="0.5">
+        <!-- The cloud is PAINTED, not rendered: flat smudge strokes in a few
+             slightly-different cloud tones (shade / mid / pale / white) that
+             blend at their soft edges. Form comes from WHERE the tones sit —
+             darker low and in creases, lighter on the lit tops — not from any
+             3D gradient inside a stroke. Each stroke is one flat color with a
+             soft feathered edge so neighbours smudge together. -->
+        <radialGradient id="${id}-shade" cx="0.5" cy="0.5" r="0.5">
           <stop offset="0" stop-color="var(--shadow)" stop-opacity="1" />
-          <stop offset="0.88" stop-color="var(--shadow)" stop-opacity="1" />
+          <stop offset="0.9" stop-color="var(--shadow)" stop-opacity="1" />
           <stop offset="1" stop-color="var(--shadow)" stop-opacity="0" />
         </radialGradient>
-
-        <!-- 4. HIGHLIGHT — a small crisp bright disc on the brightest crowns. -->
-        <radialGradient id="${id}-highlight" cx="0.5" cy="0.5" r="0.5">
+        <radialGradient id="${id}-mid" cx="0.5" cy="0.5" r="0.5">
+          <stop offset="0" stop-color="var(--mid)" stop-opacity="1" />
+          <stop offset="0.9" stop-color="var(--mid)" stop-opacity="1" />
+          <stop offset="1" stop-color="var(--mid)" stop-opacity="0" />
+        </radialGradient>
+        <radialGradient id="${id}-pale" cx="0.5" cy="0.5" r="0.5">
+          <stop offset="0" stop-color="var(--pale)" stop-opacity="1" />
+          <stop offset="0.9" stop-color="var(--pale)" stop-opacity="1" />
+          <stop offset="1" stop-color="var(--pale)" stop-opacity="0" />
+        </radialGradient>
+        <radialGradient id="${id}-white" cx="0.5" cy="0.5" r="0.5">
           <stop offset="0" stop-color="var(--highlight)" stop-opacity="1" />
-          <stop offset="0.8" stop-color="var(--highlight)" stop-opacity="1" />
+          <stop offset="0.9" stop-color="var(--highlight)" stop-opacity="1" />
           <stop offset="1" stop-color="var(--highlight)" stop-opacity="0" />
         </radialGradient>
+
+        <!-- A whisper of blur only — just enough to knit the flat strokes at
+             their edges like a smudge, while each stroke stays a distinct mark.
+             More than this and the strokes turn to fog. -->
+        <filter id="${id}-smudge" x="-10%" y="-10%" width="120%" height="120%">
+          <feGaussianBlur stdDeviation="0.35" />
+        </filter>
       </defs>
 
       <rect x="0" y="0" width="${res}" height="${res}" fill="url(#${id}-sky)" />
-      <g id="${id}-cloud" visibility="hidden"></g>
+      <g id="${id}-cloud" filter="url(#${id}-smudge)" visibility="hidden"></g>
       <text id="${id}-empty" x="50%" y="50%" text-anchor="middle"
             fill="rgba(255,255,255,0.6)" font-size="${res * 0.05}"
             visibility="hidden">no cloud at these settings</text>
@@ -164,60 +150,49 @@ export class StampPaint implements PaintStage {
    *
    * 1. **Shadow underlay** — a shadow-blue blob per stamp, offset lower-left, so
    *    a shaded crescent peeks out beneath each white form and the valleys read
-   *    as creases. Drawn back-to-front first.
-   * 2. **White body** — an opaque white blob per stamp on top, full radius for
-   *    lit crowns and shrunk for un-lit valleys, so more shadow shows in the
-   *    valleys. White-on-white merges into one crisp scalloped mass; the offset
-   *    shadow survives only at the lower-left edges and creases.
-   * 3. **Highlight** — a small bright blob on the brightest crowns.
+   * Each stamp is ONE FLAT TONE — a smudge stroke, not a shaded sphere. The
+   * tone is picked by prominence: deep-shadow / mid / pale / white as `lit`
+   * rises. Strokes are drawn back-to-front (largest, darkest first) so the
+   * smaller, lighter crown strokes sit over the darker body, and the group's
+   * gentle blur fuses the flat tones into smudge-blended paint. Form comes from
+   * where the tones land — light on the lit tops, dark low and in creases — not
+   * from any gradient inside a stroke.
    *
    * Every stroke is a LUMPY BLOB (radius wobbles around its circumference),
-   * seeded per stamp, so overlaps read as cauliflower brush strokes, not balls.
+   * seeded per stamp, so overlaps read as cauliflower strokes, not balls.
    */
   private renderStamps(group: SVGGElement, stamps: Stamp[]): void {
     const id = this.id;
+    // Largest first so big dark body strokes sit behind small light crowns.
     const backToFront = [...stamps].sort((a, b) => b.r - a.r);
 
+    // Cloud vertical bounds, so tone can follow height (lit from above):
+    // tops read white, the lower body and underside fall into shadow.
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const s of stamps) {
+      minY = Math.min(minY, s.y);
+      maxY = Math.max(maxY, s.y);
+    }
+    const span = Math.max(1, maxY - minY);
+
     const parts: string[] = [];
-
-    // 1. Shadow underlay — a solid shadow blob behind the whole mass, slightly
-    //    larger and offset lower-left, so the base and undersides stay shaded
-    //    even where the lit billows don't cover.
     for (let i = 0; i < backToFront.length; i++) {
       const s = backToFront[i];
-      const sx = s.x - s.r * 0.14;
-      const sy = s.y + s.r * 0.14;
+      // Value = mostly height (light from above) + a prominence nudge so crowns
+      // pop and creases sink. High value → white tops; low → shadowed base.
+      const height = 1 - (s.y - minY) / span; // 1 at top, 0 at bottom
+      const value = clamp01(height * 0.7 + s.lit * 0.45 - 0.1);
+      const tone =
+        value < 0.32
+          ? `${id}-shade`
+          : value < 0.55
+            ? `${id}-mid`
+            : value < 0.76
+              ? `${id}-pale`
+              : `${id}-white`;
       parts.push(
-        `<path d="${blobPath(sx, sy, s.r * 1.02, i * 2 + 1)}" fill="url(#${id}-shadow)" />`,
-      );
-    }
-
-    // 2. Billow forms (guide steps 2-4) — each stamp is a rounded billow, WHITE
-    //    ON TOP and SHADOWED ON THE BOTTOM via a vertical gradient. Drawn
-    //    back-to-front, each billow's shadowed underside becomes the dark crevice
-    //    above the billow behind it — the stacking that reads as 3D volume.
-    //    Crown stamps (high prominence) use the lit gradient; valley stamps use
-    //    the shaded gradient, so the interior creases and underside go dark.
-    const CROWN_THRESHOLD = 0.5;
-    for (let i = 0; i < backToFront.length; i++) {
-      const s = backToFront[i];
-      const grad = s.lit >= CROWN_THRESHOLD ? `${id}-body-lit` : `${id}-body-shade`;
-      parts.push(
-        `<path d="${blobPath(s.x, s.y, s.r * 0.94, i * 2)}" fill="url(#${grad})" />`,
-      );
-    }
-
-    // 3. Highlight — a small bright blob on the brightest crowns only, nudged to
-    //    the lit upper-right for the final pop.
-    const HIGHLIGHT_THRESHOLD = 0.66;
-    for (let i = 0; i < stamps.length; i++) {
-      const s = stamps[i];
-      if (s.lit < HIGHLIGHT_THRESHOLD) continue;
-      const hr = s.r * 0.4;
-      const hx = s.x + s.r * 0.24;
-      const hy = s.y - s.r * 0.3;
-      parts.push(
-        `<path d="${blobPath(hx, hy, hr, i * 2 + 7)}" fill="url(#${id}-highlight)" />`,
+        `<path d="${blobPath(s.x, s.y, s.r, i * 2)}" fill="url(#${tone})" />`,
       );
     }
 
@@ -229,6 +204,9 @@ export class StampPaint implements PaintStage {
     svg.style.setProperty("--sky-bottom", palette.skyBottom);
     svg.style.setProperty("--highlight", palette.highlight);
     svg.style.setProperty("--shadow", palette.shadow);
+    // Two intermediate cloud tones between shadow and white, derived once.
+    svg.style.setProperty("--mid", palette.mid ?? mixHex(palette.shadow, palette.highlight, 0.45));
+    svg.style.setProperty("--pale", palette.pale ?? mixHex(palette.shadow, palette.highlight, 0.78));
   }
 }
 
@@ -288,6 +266,30 @@ function blobPath(cx: number, cy: number, r: number, seed: number): string {
     d += ` C ${fmt(c1x)} ${fmt(c1y)} ${fmt(c2x)} ${fmt(c2y)} ${fmt(p2[0])} ${fmt(p2[1])}`;
   }
   return d + " Z";
+}
+
+/** Clamp to [0, 1]. */
+function clamp01(n: number): number {
+  return Math.min(1, Math.max(0, n));
+}
+
+/** Mix two `#rrggbb` colors; `t=0` → `a`, `t=1` → `b`. */
+function mixHex(a: string, b: string, t: number): string {
+  const pa = parseHex(a);
+  const pb = parseHex(b);
+  const ch = (i: number) => Math.round(pa[i] + (pb[i] - pa[i]) * t);
+  const hex = (n: number) => n.toString(16).padStart(2, "0");
+  return `#${hex(ch(0))}${hex(ch(1))}${hex(ch(2))}`;
+}
+
+/** Parse `#rrggbb` into `[r, g, b]`. */
+function parseHex(s: string): [number, number, number] {
+  const h = s.replace("#", "");
+  return [
+    parseInt(h.slice(0, 2), 16),
+    parseInt(h.slice(2, 4), 16),
+    parseInt(h.slice(4, 6), 16),
+  ];
 }
 
 /** Deterministic hash of an integer into [0, 1). */

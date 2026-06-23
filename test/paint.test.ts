@@ -136,7 +136,7 @@ describe("PaintStage interface", () => {
 });
 
 describe("StampPaint", () => {
-  it("renders the sky and the cloud gradients", () => {
+  it("renders the sky plus the four flat cloud-tone gradients", () => {
     const container = document.createElement("div");
     new StampPaint().paint({
       container,
@@ -145,12 +145,12 @@ describe("StampPaint", () => {
     });
     const svg = container.querySelector("svg")!;
     expect(svg).not.toBeNull();
-    // shadow + highlight are radial; sky + the two billow body gradients are linear.
-    expect(svg.querySelectorAll("radialGradient").length).toBe(2);
-    expect(svg.querySelectorAll("linearGradient").length).toBe(3);
+    // 4 flat tone gradients (shade/mid/pale/white) are radial; sky is linear.
+    expect(svg.querySelectorAll("radialGradient").length).toBe(4);
+    expect(svg.querySelector("linearGradient")).not.toBeNull();
   });
 
-  it("stacks base + form layers per stamp plus highlight caps on crowns", () => {
+  it("paints one flat-tone stroke per stamp, tone chosen by prominence", () => {
     const container = document.createElement("div");
     new StampPaint().paint({
       container,
@@ -158,28 +158,27 @@ describe("StampPaint", () => {
       palette: DEFAULT_PALETTE,
     });
     const cloud = container.querySelector('[id$="-cloud"]')!;
-    const shadow = cloud.querySelectorAll('path[fill*="-shadow"]');
-    const body = cloud.querySelectorAll('path[fill*="-body"]');
-    const caps = cloud.querySelectorAll('path[fill*="-highlight"]');
-    // shadow underlay + a billow form for every stamp (4 each), + a cap per
-    // crown (lit >= 0.66). Body is split into -body-lit / -body-shade, both
-    // matched by the "-body" substring.
-    expect(shadow.length).toBe(4);
-    expect(body.length).toBe(4);
-    expect(caps.length).toBe(2);
+    // 4 stamps → 4 flat-tone strokes total (painted value, not a 3D gradient).
+    expect(cloud.querySelectorAll("path").length).toBe(4);
+    // Every stroke uses one of the four flat tone gradients.
+    const toned = cloud.querySelectorAll(
+      'path[fill*="-white"], path[fill*="-pale"], path[fill*="-mid"], path[fill*="-shade"]',
+    );
+    expect(toned.length).toBe(4);
   });
 
-  it("lights crowns by prominence, not height (a low lit stamp gets a cap)", () => {
-    // squareGeometry's lit stamps are at y=20 AND y=80; the old height-gated
-    // logic would have skipped the y=80 one. With lit-gating, both get a cap.
+  it("assigns white to the lit top crown and shadow to the low body", () => {
+    // Tone follows height + prominence: the top, high-lit stamp is white; the
+    // low stamps fall into shadow.
     const container = document.createElement("div");
     new StampPaint().paint({
       container,
       geometry: squareGeometry(),
       palette: DEFAULT_PALETTE,
     });
-    const caps = container.querySelectorAll('[id$="-cloud"] path[fill*="-highlight"]');
-    expect(caps.length).toBe(2);
+    const cloud = container.querySelector('[id$="-cloud"]')!;
+    expect(cloud.querySelectorAll('path[fill*="-white"]').length).toBeGreaterThanOrEqual(1);
+    expect(cloud.querySelectorAll('path[fill*="-shade"]').length).toBeGreaterThanOrEqual(1);
   });
 
   it("hides the cloud and shows the empty marker when there are no stamps", () => {
