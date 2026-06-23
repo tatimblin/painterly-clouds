@@ -9,9 +9,15 @@ import {
   type Controls,
 } from "../src/config.js";
 
-/** Build a Controls object, defaulting texture so tests can omit it. */
-function ctl(c: { puffiness: number; detail: number; texture?: number }): Controls {
-  return { texture: 0.5, ...c };
+/** Build a Controls object, defaulting grain knobs so tests can omit them. */
+function ctl(c: {
+  puffiness: number;
+  detail: number;
+  texture?: number;
+  grainSize?: number;
+  grainContrast?: number;
+}): Controls {
+  return { texture: 0.5, grainSize: 0.35, grainContrast: 0.7, ...c };
 }
 
 describe("defaultConfig", () => {
@@ -104,6 +110,35 @@ describe("texture", () => {
     expect(normalizeConfig({ texture: 9 }).texture).toBe(1);
     expect(normalizeConfig({ texture: -9 }).texture).toBe(0);
     expect(normalizeConfig({ frequency: 4 }).texture).toBeCloseTo(defaultConfig().texture, 5);
+  });
+});
+
+describe("grainSize / grainContrast", () => {
+  it("default config carries both grain knobs", () => {
+    expect(defaultConfig().grainSize).toBeCloseTo(CONTROL_RANGES.grainSize.default, 5);
+    expect(defaultConfig().grainContrast).toBeCloseTo(CONTROL_RANGES.grainContrast.default, 5);
+  });
+
+  it("applyControls passes them through, clamped", () => {
+    const base = defaultConfig();
+    const c = applyControls(base, ctl({ puffiness: 0.5, detail: 0.5, grainSize: 0.9, grainContrast: 0.2 }));
+    expect(c.grainSize).toBeCloseTo(0.9, 5);
+    expect(c.grainContrast).toBeCloseTo(0.2, 5);
+    expect(applyControls(base, ctl({ puffiness: 0.5, detail: 0.5, grainSize: 9 })).grainSize).toBe(1);
+    expect(applyControls(base, ctl({ puffiness: 0.5, detail: 0.5, grainContrast: -9 })).grainContrast).toBe(0);
+  });
+
+  it("normalizeConfig clamps and fills both", () => {
+    expect(normalizeConfig({ grainSize: 9 }).grainSize).toBe(1);
+    expect(normalizeConfig({ grainContrast: -9 }).grainContrast).toBe(0);
+    expect(normalizeConfig({ frequency: 4 }).grainSize).toBeCloseTo(defaultConfig().grainSize, 5);
+  });
+
+  it("round-trips through controlsFromConfig", () => {
+    const c = applyControls(defaultConfig(), ctl({ puffiness: 0.5, detail: 0.5, grainSize: 0.8, grainContrast: 0.4 }));
+    const recovered = controlsFromConfig(c);
+    expect(recovered.grainSize).toBeCloseTo(0.8, 5);
+    expect(recovered.grainContrast).toBeCloseTo(0.4, 5);
   });
 });
 

@@ -27,9 +27,14 @@ export interface Config {
   gain: number;
   /** Iso-threshold. Higher carves a smaller, tighter cloud. */
   threshold: number;
-  /** Paint-grain texture, 0..1. 0 = clean flat tones; 1 = strong fine film
-   *  grain (daniel.do-style color-burn) riding on the cloud's own colors. */
+  /** Paint-grain amount, 0..1. 0 = clean flat tones; 1 = strong sand grain. */
   texture: number;
+  /** Grain size, 0..1. Low = fine sand; high = coarse speckle (maps to the
+   *  noise baseFrequency, inverted: finer grain = higher frequency). */
+  grainSize: number;
+  /** Grain contrast/sharpness, 0..1. Low = soft cloudy speckle; high = stark
+   *  sandy grain (the css-tricks contrast-crush). */
+  grainContrast: number;
 }
 
 /** Current config schema version. */
@@ -53,8 +58,12 @@ export interface Controls {
   puffiness: number;
   /** 0..1 — how much fine lobe detail the silhouette carries. */
   detail: number;
-  /** 0..1 — paint-grain texture, off → strong fine grain. */
+  /** 0..1 — paint-grain amount, off → strong sand grain. */
   texture: number;
+  /** 0..1 — grain size, fine sand → coarse speckle. */
+  grainSize: number;
+  /** 0..1 — grain contrast, soft → stark sandy. */
+  grainContrast: number;
 }
 
 /** Inclusive ranges for the semantic controls. The slider UI reads these. */
@@ -62,6 +71,8 @@ export const CONTROL_RANGES: Record<keyof Controls, Range> = {
   puffiness: { min: 0, max: 1, default: 0.55, step: 0.01 },
   detail: { min: 0, max: 1, default: 0.5, step: 0.01 },
   texture: { min: 0, max: 1, default: 0.5, step: 0.01 },
+  grainSize: { min: 0, max: 1, default: 0.35, step: 0.01 },
+  grainContrast: { min: 0, max: 1, default: 0.7, step: 0.01 },
 };
 
 /** Linear interpolation helper. */
@@ -83,6 +94,8 @@ export function defaultConfig(): Config {
     puffiness: CONTROL_RANGES.puffiness.default,
     detail: CONTROL_RANGES.detail.default,
     texture: CONTROL_RANGES.texture.default,
+    grainSize: CONTROL_RANGES.grainSize.default,
+    grainContrast: CONTROL_RANGES.grainContrast.default,
   });
 }
 
@@ -97,6 +110,8 @@ function baseConfig(): Config {
     gain: 0.5,
     threshold: 0.1,
     texture: CONTROL_RANGES.texture.default,
+    grainSize: CONTROL_RANGES.grainSize.default,
+    grainContrast: CONTROL_RANGES.grainContrast.default,
   };
 }
 
@@ -118,8 +133,10 @@ export function applyControls(config: Config, controls: Controls): Config {
 
   return {
     ...config,
-    // Texture is already user-facing 0..1 — passes straight through.
+    // Grain controls are already user-facing 0..1 — pass straight through.
     texture: clamp(controls.texture, 0, 1),
+    grainSize: clamp(controls.grainSize, 0, 1),
+    grainContrast: clamp(controls.grainContrast, 0, 1),
     // High puffiness → low threshold (fuller cloud). Stays within the fBm
     // output band (~[-0.6, 0.6] after normalization) so it never empties.
     threshold: lerp(0.32, -0.18, puffiness),
@@ -140,7 +157,13 @@ export function applyControls(config: Config, controls: Controls): Config {
 export function controlsFromConfig(config: Config): Controls {
   const puffiness = clamp((0.32 - config.threshold) / (0.32 - -0.18), 0, 1);
   const detail = clamp((config.octaves - 2) / (5 - 2), 0, 1);
-  return { puffiness, detail, texture: clamp(config.texture, 0, 1) };
+  return {
+    puffiness,
+    detail,
+    texture: clamp(config.texture, 0, 1),
+    grainSize: clamp(config.grainSize, 0, 1),
+    grainContrast: clamp(config.grainContrast, 0, 1),
+  };
 }
 
 /**
@@ -160,5 +183,7 @@ export function normalizeConfig(input: Partial<Config> | undefined): Config {
     gain: clamp(input.gain ?? base.gain, 0.1, 0.9),
     threshold: clamp(input.threshold ?? base.threshold, -1, 1),
     texture: clamp(input.texture ?? base.texture, 0, 1),
+    grainSize: clamp(input.grainSize ?? base.grainSize, 0, 1),
+    grainContrast: clamp(input.grainContrast ?? base.grainContrast, 0, 1),
   };
 }

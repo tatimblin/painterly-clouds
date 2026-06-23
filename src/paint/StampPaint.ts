@@ -65,47 +65,59 @@ export class StampPaint implements PaintStage {
     spec.setAttribute("visibility", "visible");
     emptyMark.setAttribute("visibility", "hidden");
 
-    this.updateGrain(svg, group, input.texture ?? 0);
+    this.updateGrain(
+      svg,
+      group,
+      input.texture ?? 0,
+      input.grainSize ?? 0.35,
+      input.grainContrast ?? 0.7,
+    );
     this.renderStamps(group, spec, stamps);
   }
 
   /**
-   * Map the texture amount (0..1) onto the body filter's grain. One slider moves
-   * both knobs: 0 turns grain off entirely (clean tones); rising texture makes
-   * the grain stronger AND finer (higher baseFrequency + more octaves), the
-   * daniel.do high-frequency film-grain look.
+   * Drive the body filter's sand grain from three knobs (css-tricks technique):
+   * - **amount** → grain visibility (flood opacity); 0 = clean, no grain.
+   * - **size** → baseFrequency, inverted (fine sand ↔ coarse speckle).
+   * - **contrast** → steepness of the feFuncA alpha ramp = the contrast crush
+   *   that fragments soft noise into stark sand (low = soft, high = sandy).
    */
-  private updateGrain(svg: SVGSVGElement, group: SVGGElement, texture: number): void {
-    const t = texture < 0 ? 0 : texture > 1 ? 1 : texture;
+  private updateGrain(
+    svg: SVGSVGElement,
+    group: SVGGElement,
+    amount: number,
+    size: number,
+    contrast: number,
+  ): void {
+    const clamp01 = (n: number) => (n < 0 ? 0 : n > 1 ? 1 : n);
+    const a = clamp01(amount);
+    const sz = clamp01(size);
+    const ct = clamp01(contrast);
+
     const turb = svg.querySelector(`#${this.id}-grain-turb`);
-    const amount = svg.querySelector(`#${this.id}-grain-amount`);
-    if (!turb || !amount) return;
+    const ramp = svg.querySelector(`#${this.id}-grain-ramp`);
+    const flood = svg.querySelector(`#${this.id}-grain-flood`);
+    if (!turb || !ramp || !flood) return;
 
-    if (t <= 0.001) {
-      // No grain: bypass the color-burn by zeroing the noise alpha. (Cheaper and
-      // safer than rebuilding the filter graph each drag.)
-      amount.setAttribute(
-        "values",
-        "0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0",
-      );
-      group.dataset.texture = "0";
-      return;
-    }
+    // Amount → flood opacity; 0 turns the grain off entirely (clean tones).
+    flood.setAttribute("flood-opacity", a <= 0.001 ? "0" : fmt(0.15 + 0.6 * a));
 
-    // Fineness: very high baseFrequency so the grain is a tiny sandpaper
-    // speckle, not large fuzzy blobs. Rises 2.2 → 3.5 with texture; single
-    // octave keeps each speck a crisp dot rather than a soft cluster.
-    const freq = 2.2 + 1.3 * t;
+    // Grain size → baseFrequency, INVERTED so "fine" = high frequency. The noise
+    // lives in the 0..96 viewBox then scales up to the viewport, so the
+    // frequency must be high for the speck to read as fine sand at display size.
+    // Fine ~9, coarse ~1.5.
+    const freq = 9.0 - 7.5 * sz; // sz 0 → 9 (fine sand), 1 → 1.5 (coarse)
     turb.setAttribute("baseFrequency", fmt(freq));
-    turb.setAttribute("numOctaves", "1");
-    // Strength: scale the noise alpha. color-burn is aggressive, so keep the
-    // alpha low — even a little reads as paint tooth; too much crushes to black.
-    const a = 0.04 + 0.22 * t; // 0.04 .. 0.26
-    amount.setAttribute(
-      "values",
-      `0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 ${fmt(a)} 0`,
-    );
-    group.dataset.texture = fmt(t);
+
+    // Contrast → steepness of the alpha ramp (the css-tricks contrast crush).
+    // Higher contrast = steeper slope + lower intercept → sparser, starker sand;
+    // low contrast = gentle slope → soft cloudy speckle. Centered near alpha 0.5.
+    const slope = 2 + 10 * ct; // 2 .. 12
+    const intercept = 0.5 - slope * 0.5 + (1 - ct) * 0.35; // keeps it centered-ish
+    ramp.setAttribute("slope", fmt(slope));
+    ramp.setAttribute("intercept", fmt(intercept));
+
+    group.dataset.texture = fmt(a);
   }
 
   dispose(container: HTMLElement): void {
@@ -181,17 +193,20 @@ export class StampPaint implements PaintStage {
           <stop offset="1" stop-color="var(--highlight)" stop-opacity="0" />
         </radialGradient>
 
-        <!-- Body filter: bristle edge + daniel.do-style film grain, chained.
+        <!-- Body filter: bristle edge + sand grain, chained.
              (1) Bristle: fine turbulence displaces the whole body, frizzing the
                  smooth rim into hairy drybrush marks.
-             (2) Grain (daniel.do/article/making-noisy-svgs): high-frequency
-                 fractalNoise, clipped to the body's own alpha, reduced to alpha
-                 via luminanceToAlpha, then color-burn blended back over the body
-                 so the grain is TINTED by the cloud's own tones (film grain that
-                 textures the paint), not grey speckle laid on top.
-             The feTurbulence baseFrequency/numOctaves and the grain's alpha
-             strength are rewritten per-render from the texture value (see
-             updateGrain); this markup carries the default. -->
+             (2) Sand grain (css-tricks.com/grainy-gradients): fractalNoise →
+                 luminanceToAlpha → a STEEP feComponentTransfer alpha ramp. That
+                 steep ramp is the SVG equivalent of the article's
+                 contrast()/brightness() crush — it fragments the soft cloudy
+                 noise into stark, sparse SAND specks instead of splotches. The
+                 specks are clipped to the body, tinted with the shadow color via
+                 feFlood, and composited over the cloud so they read as dark sand
+                 tooth on the paint.
+             The grain primitives carry stable ids; baseFrequency (grainSize),
+             the feFuncA ramp (grainContrast), and the flood opacity (texture
+             amount) are rewritten per-render in updateGrain. -->
         <filter id="${id}-body-fx" x="-8%" y="-8%" width="116%" height="116%"
                 color-interpolation-filters="sRGB">
           <feTurbulence type="fractalNoise" baseFrequency="0.45 0.5" numOctaves="3"
@@ -199,13 +214,26 @@ export class StampPaint implements PaintStage {
           <feDisplacementMap in="SourceGraphic" in2="bn" scale="2.0"
                              xChannelSelector="R" yChannelSelector="G"
                              result="shape" />
+
           <feTurbulence id="${id}-grain-turb" type="fractalNoise"
-                        baseFrequency="0.7" numOctaves="2" seed="11"
+                        baseFrequency="0.65" numOctaves="3" seed="11"
                         stitchTiles="stitch" result="gn" />
-          <feComposite in="gn" in2="shape" operator="in" result="gclip" />
-          <feColorMatrix id="${id}-grain-amount" in="gclip" type="matrix"
-            values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="ga" />
-          <feBlend in="shape" in2="ga" mode="color-burn" />
+          <feColorMatrix in="gn" type="luminanceToAlpha" result="gl" />
+          <!-- The contrast crush: a steep alpha ramp turns the soft noise into
+               sparse hard specks. High slope + negative intercept = stark sand;
+               gentle slope = soft speckle. (Tuned in updateGrain.) -->
+          <feComponentTransfer in="gl" result="gspeck">
+            <feFuncA id="${id}-grain-ramp" type="linear" slope="6" intercept="-2.2" />
+          </feComponentTransfer>
+          <!-- Clip specks to the cloud, tint them with the shadow color. -->
+          <feComposite in="gspeck" in2="shape" operator="in" result="gmask" />
+          <feFlood id="${id}-grain-flood" flood-color="var(--shadow)"
+                   flood-opacity="0.5" result="gcolor" />
+          <feComposite in="gcolor" in2="gmask" operator="in" result="gsand" />
+          <feMerge>
+            <feMergeNode in="shape" />
+            <feMergeNode in="gsand" />
+          </feMerge>
         </filter>
 
       </defs>

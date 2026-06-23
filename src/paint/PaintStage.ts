@@ -42,9 +42,12 @@ export interface PaintInput {
   geometry: Geometry;
   /** Look/lighting parameters. */
   palette: Palette;
-  /** Paint-grain texture amount, 0..1 (from config). Defaults to 0 when absent
-   *  — a paint stage may ignore it. */
+  /** Paint-grain amount, 0..1 (from config). 0 = no grain. */
   texture?: number;
+  /** Grain size, 0..1 (fine sand → coarse). Defaults mid when absent. */
+  grainSize?: number;
+  /** Grain contrast, 0..1 (soft → stark sand). Defaults mid when absent. */
+  grainContrast?: number;
 }
 
 /** A render backend: geometry + palette + container → painted cloud. */
