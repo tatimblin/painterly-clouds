@@ -53,5 +53,8 @@ export const DEFAULT_PALETTE: Palette = {
   skyTop: "#1b4dff",
   skyBottom: "#6ea8ff",
   highlight: "#ffffff",
-  shadow: "#8fb6ff",
+  // A deeper, slightly desaturated blue so the cloud's shadowed body and the
+  // crevices between billows read as shadow (not near-white), giving the form
+  // the value contrast the references have.
+  shadow: "#6d92d4",
 };

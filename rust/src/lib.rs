@@ -121,9 +121,11 @@ pub struct GeometryOut {
     /// The seed used, echoed back so the renderer can seed `feTurbulence`
     /// from the same value (deterministic texture within one engine).
     pub seed: f64,
-    /// Lobe stamps as a flat `[x0, y0, r0, x1, y1, r1, ...]` array in field-grid
-    /// space. The stamp renderer paints each as a soft radial puff; their
-    /// overlap builds the painterly cloud. Deterministic for a given seed.
+    /// Lobe stamps as a flat `[x0, y0, r0, lit0, x1, y1, r1, lit1, ...]` array
+    /// (stride 4) in field-grid space. The stamp renderer paints each as a soft
+    /// radial puff; their overlap builds the painterly cloud. `lit ∈ [0,1]` is
+    /// the stamp's local prominence, so the renderer lights billow crowns
+    /// wherever they occur. Deterministic for a given seed.
     pub stamps: Vec<f32>,
 }
 

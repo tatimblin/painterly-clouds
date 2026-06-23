@@ -25,8 +25,9 @@ function squareGeometry(seed = 7): Geometry {
     bbox: [10, 10, 90, 90],
     resolution: 100,
     seed,
-    // A handful of (x, y, r) stamps spanning top to bottom.
-    stamps: [50, 20, 12, 30, 50, 14, 70, 55, 10, 50, 80, 8],
+    // A handful of (x, y, r, lit) stamps spanning top to bottom. The lower one
+    // (y=80) is lit, to prove highlights are gated by `lit`, not by height.
+    stamps: [50, 20, 12, 0.9, 30, 50, 14, 0.2, 70, 55, 10, 0.2, 50, 80, 8, 0.85],
   };
 }
 
@@ -144,21 +145,39 @@ describe("StampPaint", () => {
     });
     const svg = container.querySelector("svg")!;
     expect(svg).not.toBeNull();
-    // body + highlight radial gradients + sky linear gradient.
-    expect(svg.querySelectorAll("radialGradient").length).toBe(2);
+    // base + form + highlight radial gradients + sky linear gradient.
+    expect(svg.querySelectorAll("radialGradient").length).toBe(3);
     expect(svg.querySelector("linearGradient")).not.toBeNull();
   });
 
-  it("paints a circle per stamp plus highlight caps on upper stamps", () => {
+  it("stacks base + form layers per stamp plus highlight caps on crowns", () => {
     const container = document.createElement("div");
     new StampPaint().paint({
       container,
       geometry: squareGeometry(),
       palette: DEFAULT_PALETTE,
     });
-    const circles = container.querySelectorAll('[id$="-cloud"] circle');
-    // 4 body puffs + at least one highlight cap on the upper stamps.
-    expect(circles.length).toBeGreaterThan(4);
+    const cloud = container.querySelector('[id$="-cloud"]')!;
+    const base = cloud.querySelectorAll('circle[fill*="-base"]');
+    const form = cloud.querySelectorAll('circle[fill*="-form"]');
+    const caps = cloud.querySelectorAll('circle[fill*="-highlight"]');
+    // 4 base + 4 form for every stamp, + a cap for each of the 2 crowns.
+    expect(base.length).toBe(4);
+    expect(form.length).toBe(4);
+    expect(caps.length).toBe(2);
+  });
+
+  it("lights crowns by prominence, not height (a low lit stamp gets a cap)", () => {
+    // squareGeometry's lit stamps are at y=20 AND y=80; the old height-gated
+    // logic would have skipped the y=80 one. With lit-gating, both get a cap.
+    const container = document.createElement("div");
+    new StampPaint().paint({
+      container,
+      geometry: squareGeometry(),
+      palette: DEFAULT_PALETTE,
+    });
+    const caps = container.querySelectorAll('[id$="-cloud"] circle[fill*="-highlight"]');
+    expect(caps.length).toBe(2);
   });
 
   it("hides the cloud and shows the empty marker when there are no stamps", () => {
@@ -182,7 +201,7 @@ describe("StampPaint", () => {
     const before = container.querySelector('[id$="-cloud"]')!.innerHTML;
 
     const g2 = squareGeometry();
-    g2.stamps = [40, 40, 20];
+    g2.stamps = [40, 40, 20, 0.3];
     stage.paint({ container, geometry: g2, palette: DEFAULT_PALETTE });
     const after = container.querySelector('[id$="-cloud"]')!.innerHTML;
     expect(after).not.toBe(before);

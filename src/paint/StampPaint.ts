@@ -32,6 +32,8 @@ interface Stamp {
   x: number;
   y: number;
   r: number;
+  /** Local prominence in [0,1] — how much this stamp is a lit billow crown. */
+  lit: number;
 }
 
 export class StampPaint implements PaintStage {
@@ -59,7 +61,7 @@ export class StampPaint implements PaintStage {
     group.setAttribute("visibility", "visible");
     emptyMark.setAttribute("visibility", "hidden");
 
-    this.renderStamps(svg, group, stamps, res);
+    this.renderStamps(group, stamps);
   }
 
   dispose(container: HTMLElement): void {
@@ -99,21 +101,40 @@ export class StampPaint implements PaintStage {
           <stop offset="1" stop-color="var(--sky-bottom)" />
         </linearGradient>
 
-        <!-- Each puff is a CRISP painted stroke, not a soft blob: a near-solid
-             disc that holds its color flat to ~80% of the radius, then a short
-             falloff in the last ~15% just wide enough to anti-alias the edge.
-             The cloud's softness emerges from many overlapping crisp strokes —
-             the way the reference is built — not from blurring the result. -->
-        <radialGradient id="${id}-body" cx="0.5" cy="0.5" r="0.5">
-          <stop offset="0" stop-color="var(--shadow)" stop-opacity="0.62" />
-          <stop offset="0.78" stop-color="var(--shadow)" stop-opacity="0.6" />
+        <!-- The render follows the artist's stacking order (artist-process
+             6-step): a dark base mass, then light painted onto the lit side of
+             each form, leaving the base showing through as crevices and
+             shadowed undersides. Three layers per stamp:
+
+             1. BASE — an opaque mid-tone shadow disc. Drawn back-to-front for
+                every stamp, these fuse into the cloud's solid body so the gaps
+                between billows read as cloud-shadow, never sky. -->
+        <radialGradient id="${id}-base" cx="0.5" cy="0.5" r="0.5">
+          <stop offset="0" stop-color="var(--shadow)" stop-opacity="0.95" />
+          <stop offset="0.82" stop-color="var(--shadow)" stop-opacity="0.92" />
           <stop offset="1" stop-color="var(--shadow)" stop-opacity="0" />
         </radialGradient>
 
+        <!-- 2. FORM — white light on the upper-right of each billow, fading out
+                before the lower-left edge so the dark base shows as the
+                sphere's shadow side. This is what gives each puff rounded 3D
+                form and what carves the crevices where billows stack. Painted
+                opacity is scaled per-stamp by lit, so crowns are bright and
+                valley billows stay dark. -->
+        <radialGradient id="${id}-form" cx="0.5" cy="0.5" r="0.5"
+                        fx="0.6" fy="0.34">
+          <stop offset="0" stop-color="var(--highlight)" stop-opacity="0.95" />
+          <stop offset="0.42" stop-color="var(--highlight)" stop-opacity="0.6" />
+          <stop offset="0.72" stop-color="var(--highlight)" stop-opacity="0" />
+          <stop offset="1" stop-color="var(--highlight)" stop-opacity="0" />
+        </radialGradient>
+
+        <!-- 3. HIGHLIGHT — a tight bright accent on the brightest crowns only,
+                the final lit-rim pop. -->
         <radialGradient id="${id}-highlight" cx="0.5" cy="0.5" r="0.5"
-                        fx="0.62" fy="0.36">
+                        fx="0.62" fy="0.3">
           <stop offset="0" stop-color="var(--highlight)" stop-opacity="1" />
-          <stop offset="0.72" stop-color="var(--highlight)" stop-opacity="0.92" />
+          <stop offset="0.45" stop-color="var(--highlight)" stop-opacity="0.55" />
           <stop offset="1" stop-color="var(--highlight)" stop-opacity="0" />
         </radialGradient>
       </defs>
@@ -127,55 +148,61 @@ export class StampPaint implements PaintStage {
   }
 
   /**
-   * Paint the stamps into the cloud group: a body puff for every stamp, then a
-   * white highlight puff for the upper (sunlit) stamps on top.
+   * Paint the stamps in the artist's stacking order (artist-process 6-step):
    *
-   * Body puffs are drawn largest-first so big interior masses sit behind the
-   * smaller rim lobes. Highlights are gated by vertical position within the
-   * cloud's own bounds, so only the upper band of lobes catches the light.
+   * 1. **Base mass** — an opaque shadow disc for every stamp, drawn back-to-front
+   *    (largest first) so the small front lobes occlude the large ones behind.
+   *    These fuse into the solid cloud body; gaps between billows read as
+   *    cloud-shadow, not sky.
+   * 2. **Form light** — white painted on the upper-right of each billow, fading
+   *    before the lower-left edge so the dark base shows through as the form's
+   *    shadow side. This gives each puff rounded 3D volume and carves the
+   *    crevices where billows stack. Opacity scales with `lit` (prominence), so
+   *    crowns throughout the mass catch light while valley billows stay dark.
+   * 3. **Highlight** — a tight bright accent on the brightest crowns only.
    */
-  private renderStamps(
-    svg: SVGSVGElement,
-    group: SVGGElement,
-    stamps: Stamp[],
-    res: number,
-  ): void {
+  private renderStamps(group: SVGGElement, stamps: Stamp[]): void {
     const id = this.id;
-    let minY = Infinity;
-    let maxY = -Infinity;
-    for (const s of stamps) {
-      minY = Math.min(minY, s.y);
-      maxY = Math.max(maxY, s.y);
-    }
-    // Stamps above this line get a highlight cap (upper ~38% of the mass), so
-    // the lit cauliflower bumps cluster along the sunlit top like the
-    // references, leaving the lower body as translucent shadow.
-    const litLine = minY + (maxY - minY) * 0.38;
-
-    const body = [...stamps].sort((a, b) => b.r - a.r);
+    const backToFront = [...stamps].sort((a, b) => b.r - a.r);
 
     const circles: string[] = [];
-    for (const s of body) {
+
+    // 1. Base mass — opaque shadow, every stamp, back-to-front.
+    for (const s of backToFront) {
       circles.push(
-        `<circle cx="${fmt(s.x)}" cy="${fmt(s.y)}" r="${fmt(s.r)}" fill="url(#${id}-body)" />`,
+        `<circle cx="${fmt(s.x)}" cy="${fmt(s.y)}" r="${fmt(s.r)}" fill="url(#${id}-base)" />`,
       );
     }
-    // Highlight pass: a tight bright cap pulled toward the lit (upper) side of
-    // each stamp, so individual top lobes read as distinct rounded bumps rather
-    // than one washed top. Strength fades toward the lit line.
-    for (const s of stamps) {
-      if (s.y > litLine) continue;
-      const hr = s.r * 0.55;
-      const hy = s.y - s.r * 0.28;
-      const hx = s.x + s.r * 0.12;
+
+    // 2. Form light — upper-right of each billow, opacity gated hard by lit
+    //    (squared) so valley billows stay near the dark base and only crowns
+    //    brighten. This keeps the value contrast — lit crowns, shadowed creases
+    //    and underside — instead of accumulating to uniform white.
+    for (const s of backToFront) {
+      const t = clamp01(s.lit);
+      const opacity = 0.9 * t * t;
+      if (opacity < 0.02) continue;
       circles.push(
-        `<circle cx="${fmt(hx)}" cy="${fmt(hy)}" r="${fmt(hr)}" fill="url(#${id}-highlight)" />`,
+        `<circle cx="${fmt(s.x)}" cy="${fmt(s.y)}" r="${fmt(s.r)}" ` +
+          `fill="url(#${id}-form)" fill-opacity="${fmt(opacity)}" />`,
+      );
+    }
+
+    // 3. Highlight — tight bright accent on the brightest crowns only.
+    const LIT_THRESHOLD = 0.6;
+    for (const s of stamps) {
+      if (s.lit < LIT_THRESHOLD) continue;
+      const strength = (s.lit - LIT_THRESHOLD) / (1 - LIT_THRESHOLD);
+      const hr = s.r * 0.5;
+      const hy = s.y - s.r * 0.3;
+      const hx = s.x + s.r * 0.14;
+      circles.push(
+        `<circle cx="${fmt(hx)}" cy="${fmt(hy)}" r="${fmt(hr)}" ` +
+          `fill="url(#${id}-highlight)" fill-opacity="${fmt(0.4 + 0.6 * strength)}" />`,
       );
     }
 
     group.innerHTML = circles.join("");
-    void svg;
-    void res;
   }
 
   private applyPalette(svg: SVGSVGElement, palette: Palette): void {
@@ -186,11 +213,16 @@ export class StampPaint implements PaintStage {
   }
 }
 
-/** Decode the flat `[x, y, r, ...]` stamp array into structured stamps. */
+/** Decode the flat `[x, y, r, lit, ...]` stamp array (stride 4) into stamps. */
 function decodeStamps(flat: Float32Array | number[]): Stamp[] {
   const out: Stamp[] = [];
-  for (let i = 0; i + 2 < flat.length; i += 3) {
-    out.push({ x: Number(flat[i]), y: Number(flat[i + 1]), r: Number(flat[i + 2]) });
+  for (let i = 0; i + 3 < flat.length; i += 4) {
+    out.push({
+      x: Number(flat[i]),
+      y: Number(flat[i + 1]),
+      r: Number(flat[i + 2]),
+      lit: Number(flat[i + 3]),
+    });
   }
   return out;
 }
@@ -198,4 +230,9 @@ function decodeStamps(flat: Float32Array | number[]): Stamp[] {
 /** Compact, deterministic coordinate formatting (2 dp is plenty at this scale). */
 function fmt(n: number): string {
   return parseFloat(n.toFixed(2)).toString();
+}
+
+/** Clamp to [0, 1]. */
+function clamp01(n: number): number {
+  return Math.min(1, Math.max(0, n));
 }

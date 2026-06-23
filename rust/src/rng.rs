@@ -61,6 +61,17 @@ impl Permutation {
         let h = self.at(cx + self.at(cy + self.at(salt) as i32) as i32);
         h as f32 / 256.0
     }
+
+    /// Deterministic value in `[0, 1)` for a single integer index.
+    ///
+    /// A 1-D companion to `jitter`: two chained table lookups give a
+    /// well-mixed fraction. Used to draw scalar parameters (ellipse offsets,
+    /// radii, weights) for the base-mass envelope. Pure integer math.
+    #[inline]
+    pub fn seeded_f32(&self, index: i32) -> f32 {
+        let h = self.at(self.at(index) as i32 + index);
+        h as f32 / 256.0
+    }
 }
 
 #[cfg(test)]

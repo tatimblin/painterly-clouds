@@ -15,6 +15,7 @@
 //! 3. Stitch segments into closed rings by matching endpoints.
 
 use crate::noise::FbmParams;
+use crate::rng::Permutation;
 use crate::Field;
 
 /// A single contour ring: a closed loop of `(x, y)` points in field space.
@@ -186,28 +187,79 @@ pub struct Geometry {
     pub bbox: [f32; 4],
 }
 
-/// Elliptical "base mass" envelope (artist step 1).
-///
-/// Returns a bias in roughly `[-1, 1]`: strongly positive at the grid center,
-/// crossing zero near the ellipse edge, negative outside. Added to the noise
-/// field before thresholding, it confines the cloud to a discrete,
-/// horizontally-elongated mass — the noise then breaks that smooth boundary
-/// into lobes — instead of letting cloud scatter across the whole grid. The
-/// ellipse is wider than tall (`RX > RY`) and seated slightly high, matching the
-/// reference clouds' flat-bottomed, wide silhouette.
-fn envelope_bias(x: usize, y: usize, width: usize, height: usize) -> f32 {
-    const RX: f32 = 0.42; // horizontal radius as a fraction of width
-    const RY: f32 = 0.26; // vertical radius as a fraction of height
-    const CY: f32 = 0.42; // center sits slightly above middle
+/// One ellipse in the base-mass envelope, in normalized `[-0.5, 0.5]` space.
+struct Ellipse {
+    cx: f32,
+    cy: f32,
+    rx: f32,
+    ry: f32,
+    weight: f32,
+}
 
+impl Ellipse {
+    /// Bias contribution at a normalized point: `weight` at center, falling to 0
+    /// at the ellipse edge, negative outside.
+    #[inline]
+    fn bias(&self, nx: f32, ny: f32) -> f32 {
+        let dx = (nx - self.cx) / self.rx;
+        let dy = (ny - self.cy) / self.ry;
+        let d = (dx * dx + dy * dy).sqrt();
+        (1.0 - d) * self.weight
+    }
+}
+
+/// Build the base-mass envelope: a seeded union of overlapping ellipses (artist
+/// step 1). One dominant wide ellipse forms the body; a few smaller seeded ones
+/// add a tower, a dip, and a trailing side, so the silhouette reads as irregular
+/// weather rather than a symmetric blob — while staying one connected mass. The
+/// whole set is horizontally elongated and seated slightly high (flat-bottomed),
+/// matching the reference clouds.
+fn build_envelope(seed: u64) -> Vec<Ellipse> {
+    let perm = Permutation::from_seed(seed ^ 0x5e6b_a5e6_b5e6_ba5e);
+    let r = |i: i32| perm.seeded_f32(i);
+
+    // Dominant body ellipse — wide, slightly high, always present.
+    let mut ellipses = vec![Ellipse {
+        cx: 0.0,
+        cy: -0.06,
+        rx: 0.40,
+        ry: 0.22,
+        weight: 0.62,
+    }];
+
+    // Three seeded satellites: each offset within the body so the union stays
+    // connected, with varied size/weight to create towers/dips/wisps.
+    for k in 0..3 {
+        let b = k * 5;
+        let cx = (r(b) - 0.5) * 0.62; // spread horizontally
+        let cy = -0.10 - r(b + 1) * 0.16; // bias upward → tower tops
+        let rx = 0.14 + r(b + 2) * 0.16;
+        let ry = 0.12 + r(b + 3) * 0.12;
+        let weight = 0.42 + r(b + 4) * 0.22;
+        ellipses.push(Ellipse {
+            cx,
+            cy,
+            rx,
+            ry,
+            weight,
+        });
+    }
+    ellipses
+}
+
+/// Evaluate the envelope at a grid cell: the max bias over all ellipses (union).
+#[inline]
+fn envelope_bias(ellipses: &[Ellipse], x: usize, y: usize, width: usize, height: usize) -> f32 {
     let nx = (x as f32 + 0.5) / width as f32 - 0.5;
-    let ny = (y as f32 + 0.5) / height as f32 - CY;
-    let dx = nx / RX;
-    let dy = ny / RY;
-    let d = (dx * dx + dy * dy).sqrt();
-    // 1 at center → 0 at the ellipse edge → negative outside, scaled to the
-    // fBm output band so it meaningfully competes with the noise.
-    (1.0 - d) * 0.6
+    let ny = (y as f32 + 0.5) / height as f32 - 0.5;
+    let mut best = f32::NEG_INFINITY;
+    for e in ellipses {
+        let b = e.bias(nx, ny);
+        if b > best {
+            best = b;
+        }
+    }
+    best
 }
 
 /// The "shaped" field: the fBm field plus the base-mass envelope bias. This is
@@ -215,10 +267,11 @@ fn envelope_bias(x: usize, y: usize, width: usize, height: usize) -> f32 {
 /// derivation read, so the silhouette and the painted lobes always agree.
 pub fn shaped_field(width: usize, height: usize, seed: u64, params: &FbmParams) -> Vec<f32> {
     let field = Field::generate(width, height, seed, params);
+    let envelope = build_envelope(seed);
     let mut shaped = Vec::with_capacity(field.samples.len());
     for y in 0..height {
         for x in 0..width {
-            shaped.push(field.samples[y * width + x] + envelope_bias(x, y, width, height));
+            shaped.push(field.samples[y * width + x] + envelope_bias(&envelope, x, y, width, height));
         }
     }
     shaped

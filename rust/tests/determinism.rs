@@ -49,12 +49,12 @@ const GOLDEN_THRESHOLD: f32 = 0.1;
 /// past the field (U2) to the final geometry (U3) — the adversarial review
 /// flagged that marching-squares edge interpolation is float math that must sit
 /// *inside* the golden-hash gate, not after it.
-const GOLDEN_POINTS_HASH: u64 = 0x27a5_0ca0_120d_4155;
+const GOLDEN_POINTS_HASH: u64 = 0xaee8_b539_22d4_f244;
 
 /// Recorded hash of the golden stamp array. Extends the determinism net to the
 /// lobe-stamp stage, so the painted-puff structure is reproducible native↔WASM
 /// like the field and contour.
-const GOLDEN_STAMPS_HASH: u64 = 0x61d1_2b1a_9a1e_9636;
+const GOLDEN_STAMPS_HASH: u64 = 0xbac6_89e9_95fd_6723;
 
 #[test]
 fn field_is_deterministic_across_runs() {
