@@ -99,30 +99,27 @@ export class StampPaint implements PaintStage {
           <stop offset="1" stop-color="var(--sky-bottom)" />
         </linearGradient>
 
+        <!-- Each puff is a CRISP painted stroke, not a soft blob: a near-solid
+             disc that holds its color flat to ~80% of the radius, then a short
+             falloff in the last ~15% just wide enough to anti-alias the edge.
+             The cloud's softness emerges from many overlapping crisp strokes —
+             the way the reference is built — not from blurring the result. -->
         <radialGradient id="${id}-body" cx="0.5" cy="0.5" r="0.5">
-          <stop offset="0" stop-color="var(--highlight)" stop-opacity="0.9" />
-          <stop offset="0.45" stop-color="var(--shadow)" stop-opacity="0.55" />
-          <stop offset="0.85" stop-color="var(--shadow)" stop-opacity="0.12" />
+          <stop offset="0" stop-color="var(--shadow)" stop-opacity="0.62" />
+          <stop offset="0.78" stop-color="var(--shadow)" stop-opacity="0.6" />
           <stop offset="1" stop-color="var(--shadow)" stop-opacity="0" />
         </radialGradient>
 
         <radialGradient id="${id}-highlight" cx="0.5" cy="0.5" r="0.5"
                         fx="0.62" fy="0.36">
-          <stop offset="0" stop-color="var(--highlight)" stop-opacity="0.95" />
-          <stop offset="0.5" stop-color="var(--highlight)" stop-opacity="0.5" />
+          <stop offset="0" stop-color="var(--highlight)" stop-opacity="1" />
+          <stop offset="0.72" stop-color="var(--highlight)" stop-opacity="0.92" />
           <stop offset="1" stop-color="var(--highlight)" stop-opacity="0" />
         </radialGradient>
-
-        <!-- Fuse overlapping puffs into continuous painted strokes rather than
-             discrete circles, while keeping lobes defined enough to read as
-             cauliflower bumps. Light touch — over-blurring turns it to fog. -->
-        <filter id="${id}-fuse" x="-15%" y="-15%" width="130%" height="130%">
-          <feGaussianBlur stdDeviation="0.6" />
-        </filter>
       </defs>
 
       <rect x="0" y="0" width="${res}" height="${res}" fill="url(#${id}-sky)" />
-      <g id="${id}-cloud" filter="url(#${id}-fuse)" visibility="hidden"></g>
+      <g id="${id}-cloud" visibility="hidden"></g>
       <text id="${id}-empty" x="50%" y="50%" text-anchor="middle"
             fill="rgba(255,255,255,0.6)" font-size="${res * 0.05}"
             visibility="hidden">no cloud at these settings</text>
@@ -150,9 +147,10 @@ export class StampPaint implements PaintStage {
       minY = Math.min(minY, s.y);
       maxY = Math.max(maxY, s.y);
     }
-    // Stamps above this line get a highlight cap (upper ~60% of the mass), so
-    // the lit cauliflower bumps cluster along the top like the references.
-    const litLine = minY + (maxY - minY) * 0.6;
+    // Stamps above this line get a highlight cap (upper ~38% of the mass), so
+    // the lit cauliflower bumps cluster along the sunlit top like the
+    // references, leaving the lower body as translucent shadow.
+    const litLine = minY + (maxY - minY) * 0.38;
 
     const body = [...stamps].sort((a, b) => b.r - a.r);
 
