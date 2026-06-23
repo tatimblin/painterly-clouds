@@ -186,6 +186,30 @@ pub struct Geometry {
     pub bbox: [f32; 4],
 }
 
+/// Elliptical "base mass" envelope (artist step 1).
+///
+/// Returns a bias in roughly `[-1, 1]`: strongly positive at the grid center,
+/// crossing zero near the ellipse edge, negative outside. Added to the noise
+/// field before thresholding, it confines the cloud to a discrete,
+/// horizontally-elongated mass — the noise then breaks that smooth boundary
+/// into lobes — instead of letting cloud scatter across the whole grid. The
+/// ellipse is wider than tall (`RX > RY`) and seated slightly high, matching the
+/// reference clouds' flat-bottomed, wide silhouette.
+fn envelope_bias(x: usize, y: usize, width: usize, height: usize) -> f32 {
+    const RX: f32 = 0.42; // horizontal radius as a fraction of width
+    const RY: f32 = 0.26; // vertical radius as a fraction of height
+    const CY: f32 = 0.42; // center sits slightly above middle
+
+    let nx = (x as f32 + 0.5) / width as f32 - 0.5;
+    let ny = (y as f32 + 0.5) / height as f32 - CY;
+    let dx = nx / RX;
+    let dy = ny / RY;
+    let d = (dx * dx + dy * dy).sqrt();
+    // 1 at center → 0 at the ellipse edge → negative outside, scaled to the
+    // fBm output band so it meaningfully competes with the noise.
+    (1.0 - d) * 0.6
+}
+
 /// Generate cloud geometry: seed + field params + grid + threshold → rings.
 pub fn generate_geometry(
     width: usize,
@@ -195,7 +219,18 @@ pub fn generate_geometry(
     threshold: f32,
 ) -> Geometry {
     let field = Field::generate(width, height, seed, params);
-    let rings = extract_rings(&field.samples, width, height, threshold);
+
+    // Apply the base-mass envelope: noise + elliptical bias. This is what makes
+    // a discrete cloud instead of frame-wide scatter.
+    let mut shaped = Vec::with_capacity(field.samples.len());
+    for y in 0..height {
+        for x in 0..width {
+            let n = field.samples[y * width + x];
+            shaped.push(n + envelope_bias(x, y, width, height));
+        }
+    }
+
+    let rings = extract_rings(&shaped, width, height, threshold);
 
     let mut points = Vec::new();
     let mut ring_lengths = Vec::with_capacity(rings.len());

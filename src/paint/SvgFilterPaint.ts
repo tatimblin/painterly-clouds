@@ -100,35 +100,55 @@ export class SvgFilterPaint implements PaintStage {
           <stop offset="1" stop-color="var(--sky-bottom)" />
         </linearGradient>
 
-        <!-- Cloud body: bright sunlit top fading to a cool shadowed underside,
-             the value structure the artist references lead with. -->
+        <!-- Cloud body: bright opaque sunlit tops in the upper third, then the
+             body grows translucent toward the bottom so the sky bleeds through
+             the underside — the value + translucency structure the artist
+             references lead with (white billowing tops, airy blue base). -->
         <linearGradient id="${id}-body" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="var(--highlight)" />
-          <stop offset="0.55" stop-color="var(--highlight)" />
-          <stop offset="1" stop-color="var(--shadow)" />
+          <stop offset="0" stop-color="var(--highlight)" stop-opacity="1" />
+          <stop offset="0.35" stop-color="var(--highlight)" stop-opacity="1" />
+          <stop offset="0.7" stop-color="var(--shadow)" stop-opacity="0.85" />
+          <stop offset="1" stop-color="var(--shadow)" stop-opacity="0.45" />
         </linearGradient>
 
-        <!-- Edge billows: turbulence displaces the clean silhouette into
-             cauliflower lobes, then a light blur softens it to a painted edge.
-             Operates on the alpha of the gradient-filled path, so the white→blue
-             body shading is preserved through the filter. -->
+        <!-- The painterly chain, in artist-step order:
+             edge billows (2) → soft base (1) → interior form/value (3+4). -->
         <filter id="${id}-painterly" x="-25%" y="-25%" width="150%" height="150%"
                 color-interpolation-filters="sRGB">
-          <feTurbulence id="${id}-turb" type="fractalNoise" baseFrequency="0.06 0.07"
-                        numOctaves="5" seed="0" stitchTiles="stitch" result="noise" />
-          <feDisplacementMap in="SourceGraphic" in2="noise" scale="5"
+          <!-- 2: high-frequency turbulence breaks the silhouette into small
+               cauliflower lobes along the rim. -->
+          <feTurbulence id="${id}-turb" type="fractalNoise" baseFrequency="0.28 0.32"
+                        numOctaves="4" seed="0" stitchTiles="stitch" result="noise" />
+          <feDisplacementMap in="SourceGraphic" in2="noise" scale="7"
                              xChannelSelector="R" yChannelSelector="G" result="rough" />
-          <feGaussianBlur in="rough" stdDeviation="0.5" result="soft" />
-          <!-- Lift the sunlit tops: a soft specular highlight keyed top-right,
-               composited only where the cloud already is. -->
-          <feSpecularLighting in="soft" surfaceScale="3" specularConstant="0.7"
-                              specularExponent="14" lighting-color="var(--highlight)"
+          <!-- 1: soften the displaced edge to a painted, not vector, boundary. -->
+          <feGaussianBlur in="rough" stdDeviation="0.35" result="soft" />
+
+          <!-- 3+4: interior form. A lower-frequency turbulence acts as a height
+               map; soft-light blending its shading over the body adds gentle
+               billow dimensionality — faint cool creases between lobes — without
+               draining the white. Kept subtle so the body stays sunlit. -->
+          <feTurbulence type="fractalNoise" baseFrequency="0.09 0.11" numOctaves="3"
+                        seed="0" stitchTiles="stitch" result="formNoise" />
+          <feDiffuseLighting in="formNoise" surfaceScale="1.4" diffuseConstant="1"
+                             lighting-color="#bcd2ff" result="form">
+            <feDistantLight azimuth="235" elevation="60" />
+          </feDiffuseLighting>
+          <feComponentTransfer in="form" result="formSoft">
+            <feFuncA type="linear" slope="0.35" intercept="0" />
+          </feComponentTransfer>
+          <feComposite in="formSoft" in2="soft" operator="in" result="formMass" />
+          <feBlend in="soft" in2="formMass" mode="soft-light" result="shaded" />
+
+          <!-- Lift the brightest sunlit tops with a soft specular pass. -->
+          <feSpecularLighting in="soft" surfaceScale="3" specularConstant="0.6"
+                              specularExponent="16" lighting-color="var(--highlight)"
                               result="spec">
-            <feDistantLight azimuth="235" elevation="62" />
+            <feDistantLight azimuth="235" elevation="64" />
           </feSpecularLighting>
           <feComposite in="spec" in2="soft" operator="in" result="specMass" />
           <feMerge>
-            <feMergeNode in="soft" />
+            <feMergeNode in="shaded" />
             <feMergeNode in="specMass" />
           </feMerge>
         </filter>

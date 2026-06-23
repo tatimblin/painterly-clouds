@@ -1,0 +1,25 @@
+- generic [active] [ref=e1]:
+  - img [ref=e4]
+  - complementary [ref=e7]:
+    - heading "painterly-clouds" [level=1] [ref=e8]
+    - group [ref=e9]:
+      - generic [ref=e10]:
+        - generic [ref=e11]:
+          - text: Puffiness
+          - generic [ref=e12]: "0.55"
+        - slider "Puffiness 0.55" [ref=e13]: "0.55"
+      - generic [ref=e14]:
+        - generic [ref=e15]:
+          - text: Detail
+          - generic [ref=e16]: "0.67"
+        - slider "Detail 0.67" [ref=e17]: "0.67"
+      - generic [ref=e18]:
+        - generic [ref=e19]: Seed
+        - generic [ref=e20]:
+          - spinbutton "Seed" [ref=e21]: "1"
+          - button "🎲" [ref=e22] [cursor=pointer]
+      - button "Copy config + seed" [ref=e23] [cursor=pointer]
+      - paragraph [ref=e24]:
+        - text: Paste the copied
+        - code [ref=e25]: "{ config, seed }"
+        - text: into a project using the painterly-clouds package to reproduce this exact cloud.
