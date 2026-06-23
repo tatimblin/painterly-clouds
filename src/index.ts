@@ -101,6 +101,7 @@ export async function mount(
       grainSize: config.grainSize,
       grainContrast: config.grainContrast,
       grainColor: config.grainColor,
+      colorVariety: config.colorVariety,
     });
   };
 

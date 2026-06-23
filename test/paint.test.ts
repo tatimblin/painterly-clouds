@@ -294,4 +294,22 @@ describe("StampPaint", () => {
     );
     expect(tableFunc?.getAttribute("tableValues")).toBe("0 1 0");
   });
+
+  it("colorVariety shifts the cloud tone CSS vars toward the saturated ramp", () => {
+    const container = document.createElement("div");
+    const stage = new StampPaint();
+    const shadowVar = () =>
+      container
+        .querySelector<SVGSVGElement>('[id$="-svg"]')!
+        .style.getPropertyValue("--shadow")
+        .trim();
+
+    stage.paint({ container, geometry: squareGeometry(), palette: DEFAULT_PALETTE, colorVariety: 0 });
+    const muted = shadowVar();
+    stage.paint({ container, geometry: squareGeometry(), palette: DEFAULT_PALETTE, colorVariety: 1 });
+    const rich = shadowVar();
+    expect(muted).not.toBe(rich);
+    // At full variety the shadow tone is the sampled teal rgb(81,180,254).
+    expect(rich.toLowerCase()).toBe("#51b4fe");
+  });
 });

@@ -38,6 +38,9 @@ export interface Config {
   /** Grain color (`#rrggbb`). The sand tooth is painted in this color over the
    *  mid-tones. Not a numeric Control — the demo tracks it separately. */
   grainColor: string;
+  /** Color variety, 0..1. 0 = the muted blue tone ramp; 1 = the more saturated
+   *  ramp (both sampled from the reference). Mixes between them. */
+  colorVariety: number;
 }
 
 /** Current config schema version. */
@@ -76,6 +79,8 @@ export interface Controls {
   grainSize: number;
   /** 0..1 — grain contrast, soft → stark sandy. */
   grainContrast: number;
+  /** 0..1 — color variety, muted → saturated reference ramp. */
+  colorVariety: number;
 }
 
 /** Inclusive ranges for the semantic controls. The slider UI reads these. */
@@ -85,6 +90,7 @@ export const CONTROL_RANGES: Record<keyof Controls, Range> = {
   texture: { min: 0, max: 1, default: 0.5, step: 0.01 },
   grainSize: { min: 0, max: 1, default: 0.35, step: 0.01 },
   grainContrast: { min: 0, max: 1, default: 0.7, step: 0.01 },
+  colorVariety: { min: 0, max: 1, default: 0.4, step: 0.01 },
 };
 
 /** Linear interpolation helper. */
@@ -108,6 +114,7 @@ export function defaultConfig(): Config {
     texture: CONTROL_RANGES.texture.default,
     grainSize: CONTROL_RANGES.grainSize.default,
     grainContrast: CONTROL_RANGES.grainContrast.default,
+    colorVariety: CONTROL_RANGES.colorVariety.default,
   });
 }
 
@@ -125,6 +132,7 @@ function baseConfig(): Config {
     grainSize: CONTROL_RANGES.grainSize.default,
     grainContrast: CONTROL_RANGES.grainContrast.default,
     grainColor: DEFAULT_GRAIN_COLOR,
+    colorVariety: CONTROL_RANGES.colorVariety.default,
   };
 }
 
@@ -146,10 +154,11 @@ export function applyControls(config: Config, controls: Controls): Config {
 
   return {
     ...config,
-    // Grain controls are already user-facing 0..1 — pass straight through.
+    // Grain + color controls are already user-facing 0..1 — pass straight through.
     texture: clamp(controls.texture, 0, 1),
     grainSize: clamp(controls.grainSize, 0, 1),
     grainContrast: clamp(controls.grainContrast, 0, 1),
+    colorVariety: clamp(controls.colorVariety, 0, 1),
     // High puffiness → low threshold (fuller cloud). Stays within the fBm
     // output band (~[-0.6, 0.6] after normalization) so it never empties.
     threshold: lerp(0.32, -0.18, puffiness),
@@ -176,6 +185,7 @@ export function controlsFromConfig(config: Config): Controls {
     texture: clamp(config.texture, 0, 1),
     grainSize: clamp(config.grainSize, 0, 1),
     grainContrast: clamp(config.grainContrast, 0, 1),
+    colorVariety: clamp(config.colorVariety, 0, 1),
   };
 }
 
@@ -199,5 +209,6 @@ export function normalizeConfig(input: Partial<Config> | undefined): Config {
     grainSize: clamp(input.grainSize ?? base.grainSize, 0, 1),
     grainContrast: clamp(input.grainContrast ?? base.grainContrast, 0, 1),
     grainColor: isHexColor(input.grainColor) ? input.grainColor : base.grainColor,
+    colorVariety: clamp(input.colorVariety ?? base.colorVariety, 0, 1),
   };
 }

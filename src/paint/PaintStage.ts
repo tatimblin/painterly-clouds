@@ -50,6 +50,9 @@ export interface PaintInput {
   grainContrast?: number;
   /** Grain color (`#rrggbb`) — the tint of the mid-tone tooth. */
   grainColor?: string;
+  /** Color variety, 0..1: mixes the cloud tone ramp from the muted reference
+   *  ramp (0) toward the saturated reference ramp (1). */
+  colorVariety?: number;
 }
 
 /** A render backend: geometry + palette + container → painted cloud. */
@@ -74,3 +77,21 @@ export const DEFAULT_PALETTE: Palette = {
   mid: "#9dc7ff", // mid lower body
   shadow: "#72b0fe", // shadowed underside / creases
 };
+
+/** Two cloud tone ramps sampled from the references, brightness-ordered
+ *  `[highlight, pale, mid, shadow]`. The Colors / colorVariety control mixes
+ *  between them: the cloud is near-monochrome blue, so the genuine variation in
+ *  the reference is CHROMA, not hue — `RICH_RAMP` is the more-saturated blue
+ *  that actually appears there (its shadow end is the teal the look targets). */
+export const TONE_RAMP_MUTED: [string, string, string, string] = [
+  "#d1edfe",
+  "#b0d4fe",
+  "#95c0fe",
+  "#72a9fe",
+];
+export const TONE_RAMP_RICH: [string, string, string, string] = [
+  "#bee1fe",
+  "#a2cdff",
+  "#84b9fe",
+  "#51b4fe", // rgb(81,180,254) — the teal lower-body highlight
+];

@@ -25,12 +25,14 @@ const controlsEl = document.getElementById("controls") as HTMLFieldSetElement;
 
 const puffinessEl = document.getElementById("puffiness") as HTMLInputElement;
 const detailEl = document.getElementById("detail") as HTMLInputElement;
+const colorsEl = document.getElementById("colors") as HTMLInputElement;
 const textureEl = document.getElementById("texture") as HTMLInputElement;
 const grainSizeEl = document.getElementById("grain-size") as HTMLInputElement;
 const grainContrastEl = document.getElementById("grain-contrast") as HTMLInputElement;
 const grainColorEl = document.getElementById("grain-color") as HTMLInputElement;
 const puffinessVal = document.getElementById("puffiness-val") as HTMLElement;
 const detailVal = document.getElementById("detail-val") as HTMLElement;
+const colorsVal = document.getElementById("colors-val") as HTMLElement;
 const textureVal = document.getElementById("texture-val") as HTMLElement;
 const grainSizeVal = document.getElementById("grain-size-val") as HTMLElement;
 const grainContrastVal = document.getElementById("grain-contrast-val") as HTMLElement;
@@ -55,11 +57,13 @@ function currentConfig(): Config {
 function syncInputs(): void {
   puffinessEl.value = String(controls.puffiness);
   detailEl.value = String(controls.detail);
+  colorsEl.value = String(controls.colorVariety);
   textureEl.value = String(controls.texture);
   grainSizeEl.value = String(controls.grainSize);
   grainContrastEl.value = String(controls.grainContrast);
   puffinessVal.textContent = controls.puffiness.toFixed(2);
   detailVal.textContent = controls.detail.toFixed(2);
+  colorsVal.textContent = controls.colorVariety.toFixed(2);
   textureVal.textContent = controls.texture.toFixed(2);
   grainSizeVal.textContent = controls.grainSize.toFixed(2);
   grainContrastVal.textContent = controls.grainContrast.toFixed(2);
@@ -83,6 +87,12 @@ puffinessEl.addEventListener("input", () => {
 detailEl.addEventListener("input", () => {
   controls = { ...controls, detail: Number(detailEl.value) };
   detailVal.textContent = controls.detail.toFixed(2);
+  render();
+});
+
+colorsEl.addEventListener("input", () => {
+  controls = { ...controls, colorVariety: Number(colorsEl.value) };
+  colorsVal.textContent = controls.colorVariety.toFixed(2);
   render();
 });
 

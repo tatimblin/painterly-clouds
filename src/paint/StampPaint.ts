@@ -20,7 +20,14 @@
  * halo (the "second border" the filtered renderer produced).
  */
 
-import type { Palette, PaintInput, PaintStage } from "./PaintStage.js";
+import {
+  DEFAULT_PALETTE,
+  TONE_RAMP_MUTED,
+  TONE_RAMP_RICH,
+  type Palette,
+  type PaintInput,
+  type PaintStage,
+} from "./PaintStage.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -44,7 +51,7 @@ export class StampPaint implements PaintStage {
     const res = geometry.resolution || 100;
 
     const svg = this.ensureSvg(container, res);
-    this.applyPalette(svg, palette);
+    this.applyPalette(svg, palette, input.colorVariety ?? 0);
 
     const stamps = decodeStamps(geometry.stamps);
     const group = svg.querySelector<SVGGElement>(`#${this.id}-cloud`);
@@ -347,15 +354,32 @@ export class StampPaint implements PaintStage {
     spec.innerHTML = accents.join("");
   }
 
-  private applyPalette(svg: SVGSVGElement, palette: Palette): void {
+  private applyPalette(svg: SVGSVGElement, palette: Palette, variety: number): void {
     svg.style.setProperty("--sky-top", palette.skyTop);
     svg.style.setProperty("--sky-bottom", palette.skyBottom);
-    svg.style.setProperty("--highlight", palette.highlight);
-    svg.style.setProperty("--shadow", palette.shadow);
-    // Two intermediate cloud tones between shadow and white, derived once.
-    svg.style.setProperty("--mid", palette.mid ?? mixHex(palette.shadow, palette.highlight, 0.45));
-    svg.style.setProperty("--pale", palette.pale ?? mixHex(palette.shadow, palette.highlight, 0.78));
+
+    // The four cloud tones are mixed from the two reference ramps by variety:
+    // 0 = muted blue ramp, 1 = saturated ramp (teal-ward shadow). When the
+    // palette overrides a tone explicitly (non-default), that wins so a custom
+    // palette still works; otherwise the variety-mixed reference tone is used.
+    const v = variety < 0 ? 0 : variety > 1 ? 1 : variety;
+    const ramp = (i: number) => mixHex(TONE_RAMP_MUTED[i], TONE_RAMP_RICH[i], v);
+    svg.style.setProperty("--highlight", isDefaultPalette(palette) ? ramp(0) : palette.highlight);
+    svg.style.setProperty("--pale", isDefaultPalette(palette) ? ramp(1) : (palette.pale ?? ramp(1)));
+    svg.style.setProperty("--mid", isDefaultPalette(palette) ? ramp(2) : (palette.mid ?? ramp(2)));
+    svg.style.setProperty("--shadow", isDefaultPalette(palette) ? ramp(3) : palette.shadow);
   }
+}
+
+/** True when the palette is the package default (so the colorVariety reference
+ *  ramp drives the tones). A caller supplying custom tone colors opts out. */
+function isDefaultPalette(p: Palette): boolean {
+  return (
+    p.highlight === DEFAULT_PALETTE.highlight &&
+    p.shadow === DEFAULT_PALETTE.shadow &&
+    p.mid === DEFAULT_PALETTE.mid &&
+    p.pale === DEFAULT_PALETTE.pale
+  );
 }
 
 /** Decode the flat `[x, y, r, lit, ...]` stamp array (stride 4) into stamps. */

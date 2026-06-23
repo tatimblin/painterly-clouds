@@ -16,8 +16,9 @@ function ctl(c: {
   texture?: number;
   grainSize?: number;
   grainContrast?: number;
+  colorVariety?: number;
 }): Controls {
-  return { texture: 0.5, grainSize: 0.35, grainContrast: 0.7, ...c };
+  return { texture: 0.5, grainSize: 0.35, grainContrast: 0.7, colorVariety: 0.4, ...c };
 }
 
 describe("defaultConfig", () => {
@@ -139,6 +140,26 @@ describe("grainSize / grainContrast", () => {
     const recovered = controlsFromConfig(c);
     expect(recovered.grainSize).toBeCloseTo(0.8, 5);
     expect(recovered.grainContrast).toBeCloseTo(0.4, 5);
+  });
+});
+
+describe("colorVariety", () => {
+  it("default config carries the default colorVariety", () => {
+    expect(defaultConfig().colorVariety).toBeCloseTo(CONTROL_RANGES.colorVariety.default, 5);
+  });
+
+  it("applyControls passes it through, clamped, and round-trips", () => {
+    const base = defaultConfig();
+    expect(applyControls(base, ctl({ puffiness: 0.5, detail: 0.5, colorVariety: 0.65 })).colorVariety).toBeCloseTo(0.65, 5);
+    expect(applyControls(base, ctl({ puffiness: 0.5, detail: 0.5, colorVariety: 9 })).colorVariety).toBe(1);
+    const c = applyControls(base, ctl({ puffiness: 0.5, detail: 0.5, colorVariety: 0.2 }));
+    expect(controlsFromConfig(c).colorVariety).toBeCloseTo(0.2, 5);
+  });
+
+  it("normalizeConfig clamps and fills colorVariety", () => {
+    expect(normalizeConfig({ colorVariety: 9 }).colorVariety).toBe(1);
+    expect(normalizeConfig({ colorVariety: -9 }).colorVariety).toBe(0);
+    expect(normalizeConfig({ frequency: 4 }).colorVariety).toBeCloseTo(defaultConfig().colorVariety, 5);
   });
 });
 
