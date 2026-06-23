@@ -78,20 +78,21 @@ export const DEFAULT_PALETTE: Palette = {
   shadow: "#72b0fe", // shadowed underside / creases
 };
 
-/** Two cloud tone ramps sampled from the references, brightness-ordered
- *  `[highlight, pale, mid, shadow]`. The Colors / colorVariety control mixes
- *  between them: the cloud is near-monochrome blue, so the genuine variation in
- *  the reference is CHROMA, not hue — `RICH_RAMP` is the more-saturated blue
- *  that actually appears there (its shadow end is the teal the look targets). */
-export const TONE_RAMP_MUTED: [string, string, string, string] = [
-  "#d1edfe",
-  "#b0d4fe",
-  "#95c0fe",
-  "#72a9fe",
-];
-export const TONE_RAMP_RICH: [string, string, string, string] = [
-  "#bee1fe",
-  "#a2cdff",
+/** The cloud tone ramp, sampled from the references and ordered SHADOW → HIGHLIGHT
+ *  (low value → high). The Colors control quantizes the cloud's value range into
+ *  N bands and samples each band's color from this ramp, so more bands reveal
+ *  more of these intermediate tones. The cloud is near-monochrome blue, so the
+ *  ramp stays in that family — the variation is chroma + subtle hue, all present
+ *  in the reference:
+ *   - #51b4fe  teal lower-body highlight rgb(81,180,254)
+ *   - #84b9fe  saturated mid
+ *   - #afbffe  periwinkle rgb(175,191,254) — a cooler/lavender mid-high tone
+ *   - #bee1fe  pale upper body
+ *   - #e8f6ff  sunlit top */
+export const TONE_RAMP: string[] = [
+  "#51b4fe",
   "#84b9fe",
-  "#51b4fe", // rgb(81,180,254) — the teal lower-body highlight
+  "#afbffe",
+  "#bee1fe",
+  "#e8f6ff",
 ];

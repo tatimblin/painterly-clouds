@@ -136,21 +136,23 @@ describe("PaintStage interface", () => {
 });
 
 describe("StampPaint", () => {
-  it("renders the sky plus the four flat cloud-tone gradients", () => {
+  it("renders the sky, the tone-band gradients, and the accent gradient", () => {
     const container = document.createElement("div");
     new StampPaint().paint({
       container,
       geometry: squareGeometry(),
       palette: DEFAULT_PALETTE,
+      colorVariety: 1, // 8 bands
     });
     const svg = container.querySelector("svg")!;
     expect(svg).not.toBeNull();
-    // 4 flat tone gradients + the sharp-accent gradient are radial; sky linear.
-    expect(svg.querySelectorAll("radialGradient").length).toBe(5);
+    // 8 tone-band gradients + the sharp-accent gradient are radial; sky linear.
+    expect(svg.querySelectorAll('[id*="-band-"]').length).toBe(8);
+    expect(svg.querySelectorAll("radialGradient").length).toBe(9);
     expect(svg.querySelector("linearGradient")).not.toBeNull();
   });
 
-  it("paints one flat-tone stroke per stamp, tone chosen by prominence", () => {
+  it("paints one flat-tone stroke per stamp, tone chosen by value", () => {
     const container = document.createElement("div");
     new StampPaint().paint({
       container,
@@ -158,27 +160,31 @@ describe("StampPaint", () => {
       palette: DEFAULT_PALETTE,
     });
     const cloud = container.querySelector('[id$="-cloud"]')!;
-    // 4 stamps → 4 flat-tone strokes total (painted value, not a 3D gradient).
-    expect(cloud.querySelectorAll("path").length).toBe(4);
-    // Every stroke uses one of the four flat tone gradients.
-    const toned = cloud.querySelectorAll(
-      'path[fill*="-white"], path[fill*="-pale"], path[fill*="-mid"], path[fill*="-shade"]',
-    );
-    expect(toned.length).toBe(4);
+    // 4 stamps → 4 flat-tone strokes total (painted value, not a 3D gradient),
+    // each filled from a quantized tone band.
+    const paths = [...cloud.querySelectorAll("path")];
+    expect(paths.length).toBe(4);
+    for (const p of paths) {
+      expect(p.getAttribute("fill")).toMatch(/url\(#.*-band-\d+\)/);
+    }
   });
 
-  it("assigns white to the lit top crown and shadow to the low body", () => {
-    // Tone follows height + prominence: the top, high-lit stamp is white; the
-    // low stamps fall into shadow.
+  it("assigns the top crown a lighter band than the low body", () => {
+    // Tone follows height + prominence: higher value → higher band index.
     const container = document.createElement("div");
     new StampPaint().paint({
       container,
       geometry: squareGeometry(),
       palette: DEFAULT_PALETTE,
+      colorVariety: 1, // 8 bands, so levels spread out
     });
     const cloud = container.querySelector('[id$="-cloud"]')!;
-    expect(cloud.querySelectorAll('path[fill*="-white"]').length).toBeGreaterThanOrEqual(1);
-    expect(cloud.querySelectorAll('path[fill*="-shade"]').length).toBeGreaterThanOrEqual(1);
+    const levels = [...cloud.querySelectorAll("path")].map((p) =>
+      Number(p.getAttribute("fill")!.match(/-band-(\d+)\)/)![1]),
+    );
+    // squareGeometry's stamps span low (y=80) to high (y=20) value → a spread of
+    // band levels, with the brightest above the darkest.
+    expect(Math.max(...levels)).toBeGreaterThan(Math.min(...levels));
   });
 
   it("hides the cloud and shows the empty marker when there are no stamps", () => {
@@ -295,21 +301,35 @@ describe("StampPaint", () => {
     expect(tableFunc?.getAttribute("tableValues")).toBe("0 1 0");
   });
 
-  it("colorVariety shifts the cloud tone CSS vars toward the saturated ramp", () => {
+  it("Colors (colorVariety) sets the number of tone bands, not the hue", () => {
     const container = document.createElement("div");
     const stage = new StampPaint();
-    const shadowVar = () =>
-      container
-        .querySelector<SVGSVGElement>('[id$="-svg"]')!
-        .style.getPropertyValue("--shadow")
-        .trim();
+    const bandCount = () =>
+      container.querySelectorAll('[id*="-band-"]').length;
 
+    // 0 → few bands (2, posterized); 1 → many bands (8, smooth).
     stage.paint({ container, geometry: squareGeometry(), palette: DEFAULT_PALETTE, colorVariety: 0 });
-    const muted = shadowVar();
+    const few = bandCount();
     stage.paint({ container, geometry: squareGeometry(), palette: DEFAULT_PALETTE, colorVariety: 1 });
-    const rich = shadowVar();
-    expect(muted).not.toBe(rich);
-    // At full variety the shadow tone is the sampled teal rgb(81,180,254).
-    expect(rich.toLowerCase()).toBe("#51b4fe");
+    const many = bandCount();
+    expect(few).toBe(2);
+    expect(many).toBe(8);
+    expect(many).toBeGreaterThan(few);
+  });
+
+  it("each stamp is filled from one of the generated tone bands", () => {
+    const container = document.createElement("div");
+    new StampPaint().paint({
+      container,
+      geometry: squareGeometry(),
+      palette: DEFAULT_PALETTE,
+      colorVariety: 1,
+    });
+    const cloud = container.querySelector('[id$="-cloud"]')!;
+    const paths = [...cloud.querySelectorAll("path")];
+    expect(paths.length).toBe(4); // one per stamp
+    for (const p of paths) {
+      expect(p.getAttribute("fill")).toMatch(/url\(#.*-band-\d+\)/);
+    }
   });
 });

@@ -22,8 +22,7 @@
 
 import {
   DEFAULT_PALETTE,
-  TONE_RAMP_MUTED,
-  TONE_RAMP_RICH,
+  TONE_RAMP,
   type Palette,
   type PaintInput,
   type PaintStage,
@@ -51,7 +50,11 @@ export class StampPaint implements PaintStage {
     const res = geometry.resolution || 100;
 
     const svg = this.ensureSvg(container, res);
-    this.applyPalette(svg, palette, input.colorVariety ?? 0);
+    // Colors control → number of tone bands. 0 → 2 bands (graphic/posterized),
+    // 1 → 8 bands (smooth gradation). The band colors are sampled from the
+    // reference tone ramp; only the COUNT changes with the slider.
+    const bands = 2 + Math.round((input.colorVariety ?? 0) * 6); // 2..8
+    this.applyPalette(svg, palette, bands);
 
     const stamps = decodeStamps(geometry.stamps);
     const group = svg.querySelector<SVGGElement>(`#${this.id}-cloud`);
@@ -80,7 +83,7 @@ export class StampPaint implements PaintStage {
       input.grainContrast ?? 0.7,
       input.grainColor ?? "#7fa8e0",
     );
-    this.renderStamps(group, spec, stamps);
+    this.renderStamps(group, spec, stamps, bands);
   }
 
   /**
@@ -170,33 +173,14 @@ export class StampPaint implements PaintStage {
           <stop offset="1" stop-color="var(--sky-bottom)" />
         </linearGradient>
 
-        <!-- The cloud is PAINTED, not rendered: flat strokes in a few
-             slightly-different cloud tones (shade / mid / pale / white). Form
-             comes from WHERE the tones sit — darker low and in creases, lighter
-             on the lit tops — not from any 3D gradient inside a stroke. Each
-             stroke is HARD-EDGED (solid to ~97%, only a razor-thin anti-alias
-             falloff), so the tone regions meet at crisp, defined boundaries
-             rather than blurring into each other. -->
-        <radialGradient id="${id}-shade" cx="0.5" cy="0.5" r="0.5">
-          <stop offset="0" stop-color="var(--shadow)" stop-opacity="1" />
-          <stop offset="0.97" stop-color="var(--shadow)" stop-opacity="1" />
-          <stop offset="1" stop-color="var(--shadow)" stop-opacity="0" />
-        </radialGradient>
-        <radialGradient id="${id}-mid" cx="0.5" cy="0.5" r="0.5">
-          <stop offset="0" stop-color="var(--mid)" stop-opacity="1" />
-          <stop offset="0.97" stop-color="var(--mid)" stop-opacity="1" />
-          <stop offset="1" stop-color="var(--mid)" stop-opacity="0" />
-        </radialGradient>
-        <radialGradient id="${id}-pale" cx="0.5" cy="0.5" r="0.5">
-          <stop offset="0" stop-color="var(--pale)" stop-opacity="1" />
-          <stop offset="0.97" stop-color="var(--pale)" stop-opacity="1" />
-          <stop offset="1" stop-color="var(--pale)" stop-opacity="0" />
-        </radialGradient>
-        <radialGradient id="${id}-white" cx="0.5" cy="0.5" r="0.5">
-          <stop offset="0" stop-color="var(--highlight)" stop-opacity="1" />
-          <stop offset="0.97" stop-color="var(--highlight)" stop-opacity="1" />
-          <stop offset="1" stop-color="var(--highlight)" stop-opacity="0" />
-        </radialGradient>
+        <!-- The cloud is PAINTED, not rendered: flat strokes in a set of cloud
+             tones spanning shadow → highlight. The Colors control sets HOW MANY
+             tone bands the value range is quantized into — few = posterized,
+             graphic; many = smooth gradation. The band gradients (one per tone)
+             are generated per-render into this group. Each is HARD-EDGED (solid
+             to ~97%, razor-thin anti-alias falloff) so bands meet at crisp,
+             defined boundaries. -->
+        <g id="${id}-bands"></g>
 
         <!-- A nearly-solid white for the SHARP lit accents — held flat almost to
              the rim so highlights read as crisp catch-light, not soft glow. -->
@@ -293,6 +277,7 @@ export class StampPaint implements PaintStage {
     group: SVGGElement,
     spec: SVGGElement,
     stamps: Stamp[],
+    bands: number,
   ): void {
     const id = this.id;
     // Largest first so big dark body strokes sit behind small light crowns.
@@ -315,22 +300,16 @@ export class StampPaint implements PaintStage {
       return clamp01(height * 0.7 + s.lit * 0.45 - 0.1);
     };
 
-    // Flat tonal body — one flat tone per stroke by value. Grain is applied to
-    // this group's own alpha by the body filter, so no separate mask is needed.
+    // Flat tonal body — one flat tone per stroke, quantized into `bands` levels
+    // by value. More bands = smoother gradation; fewer = posterized/graphic.
+    // Grain is applied to this group's own alpha by the body filter, so no
+    // separate mask is needed.
     const body: string[] = [];
     for (let i = 0; i < backToFront.length; i++) {
       const s = backToFront[i];
-      const v = value(s);
-      const tone =
-        v < 0.32
-          ? `${id}-shade`
-          : v < 0.55
-            ? `${id}-mid`
-            : v < 0.76
-              ? `${id}-pale`
-              : `${id}-white`;
+      const level = Math.min(bands - 1, Math.floor(value(s) * bands));
       const d = blobPath(s.x, s.y, s.r, i * 2);
-      body.push(`<path d="${d}" fill="url(#${tone})" />`);
+      body.push(`<path d="${d}" fill="url(#${id}-band-${level})" />`);
     }
     group.innerHTML = body.join("");
 
@@ -354,21 +333,57 @@ export class StampPaint implements PaintStage {
     spec.innerHTML = accents.join("");
   }
 
-  private applyPalette(svg: SVGSVGElement, palette: Palette, variety: number): void {
+  /**
+   * Sky vars + the N tone-band gradients. `bands` is the number of flat tone
+   * sections the cloud is quantized into; each band's color is sampled at its
+   * midpoint from the cloud tone ramp (shadow → highlight). Generated per render
+   * so the Colors slider can change the band count live.
+   */
+  private applyPalette(svg: SVGSVGElement, palette: Palette, bands: number): void {
     svg.style.setProperty("--sky-top", palette.skyTop);
     svg.style.setProperty("--sky-bottom", palette.skyBottom);
+    // Also expose the brightest tone for the sharp-highlight accent.
+    svg.style.setProperty("--highlight", toneRampAt(1, palette));
 
-    // The four cloud tones are mixed from the two reference ramps by variety:
-    // 0 = muted blue ramp, 1 = saturated ramp (teal-ward shadow). When the
-    // palette overrides a tone explicitly (non-default), that wins so a custom
-    // palette still works; otherwise the variety-mixed reference tone is used.
-    const v = variety < 0 ? 0 : variety > 1 ? 1 : variety;
-    const ramp = (i: number) => mixHex(TONE_RAMP_MUTED[i], TONE_RAMP_RICH[i], v);
-    svg.style.setProperty("--highlight", isDefaultPalette(palette) ? ramp(0) : palette.highlight);
-    svg.style.setProperty("--pale", isDefaultPalette(palette) ? ramp(1) : (palette.pale ?? ramp(1)));
-    svg.style.setProperty("--mid", isDefaultPalette(palette) ? ramp(2) : (palette.mid ?? ramp(2)));
-    svg.style.setProperty("--shadow", isDefaultPalette(palette) ? ramp(3) : palette.shadow);
+    const bandsGroup = svg.querySelector(`#${this.id}-bands`);
+    if (!bandsGroup) return;
+    const n = Math.max(2, Math.round(bands));
+    let defs = "";
+    for (let b = 0; b < n; b++) {
+      // Band b spans value [b/n, (b+1)/n); sample its color at the midpoint.
+      const t = (b + 0.5) / n;
+      const color = toneRampAt(t, palette);
+      defs +=
+        `<radialGradient id="${this.id}-band-${b}" cx="0.5" cy="0.5" r="0.5">` +
+        `<stop offset="0" stop-color="${color}" stop-opacity="1" />` +
+        `<stop offset="0.97" stop-color="${color}" stop-opacity="1" />` +
+        `<stop offset="1" stop-color="${color}" stop-opacity="0" />` +
+        `</radialGradient>`;
+    }
+    bandsGroup.innerHTML = defs;
   }
+}
+
+/**
+ * Cloud tone color at value `t` (0 = shadow, 1 = highlight), interpolated within
+ * the reference-sampled saturated ramp. A non-default palette overrides the four
+ * ramp anchors with its own tones so custom palettes still work.
+ */
+function toneRampAt(t: number, palette: Palette): string {
+  const v = t < 0 ? 0 : t > 1 ? 1 : t;
+  // Anchors low→high. Default uses the reference TONE_RAMP (shadow→highlight);
+  // a custom palette overrides with its own shadow→highlight tones.
+  const anchors = isDefaultPalette(palette)
+    ? TONE_RAMP
+    : [
+        palette.shadow,
+        palette.mid ?? mixHex(palette.shadow, palette.highlight, 0.45),
+        palette.pale ?? mixHex(palette.shadow, palette.highlight, 0.78),
+        palette.highlight,
+      ];
+  const seg = v * (anchors.length - 1);
+  const i = Math.min(anchors.length - 2, Math.floor(seg));
+  return mixHex(anchors[i], anchors[i + 1], seg - i);
 }
 
 /** True when the palette is the package default (so the colorVariety reference
