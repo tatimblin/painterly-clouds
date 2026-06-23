@@ -99,8 +99,10 @@ export class StampPaint implements PaintStage {
     const flood = svg.querySelector(`#${this.id}-grain-flood`);
     if (!turb || !ramp || !flood) return;
 
-    // Amount → flood opacity; 0 turns the grain off entirely (clean tones).
-    flood.setAttribute("flood-opacity", a <= 0.001 ? "0" : fmt(0.15 + 0.6 * a));
+    // Amount → flood opacity, ramped continuously FROM zero so there's no jump
+    // off 0 (a tiny texture value must read as a tiny amount of grain, not a
+    // sudden darkening). Slightly eased so the low end grows gently.
+    flood.setAttribute("flood-opacity", fmt(0.75 * a * a));
 
     // Grain size → baseFrequency, INVERTED so "fine" = high frequency. The noise
     // lives in the 0..96 viewBox then scales up to the viewport, so the
@@ -109,13 +111,17 @@ export class StampPaint implements PaintStage {
     const freq = 9.0 - 7.5 * sz; // sz 0 → 9 (fine sand), 1 → 1.5 (coarse)
     turb.setAttribute("baseFrequency", fmt(freq));
 
-    // Contrast → steepness of the alpha ramp (the css-tricks contrast crush).
-    // Higher contrast = steeper slope + lower intercept → sparser, starker sand;
-    // low contrast = gentle slope → soft cloudy speckle. Centered near alpha 0.5.
+    // Contrast → steepness of the speckle ramp (the css-tricks contrast crush).
+    // Centered on mid-gray (slope·0.5 + intercept = 0.5) so the speckle's MEAN
+    // stays neutral and soft-light leaves the base tone unchanged on average —
+    // only the deviation grows with contrast, reading as starker sand.
     const slope = 2 + 10 * ct; // 2 .. 12
-    const intercept = 0.5 - slope * 0.5 + (1 - ct) * 0.35; // keeps it centered-ish
-    ramp.setAttribute("slope", fmt(slope));
-    ramp.setAttribute("intercept", fmt(intercept));
+    const intercept = 0.5 - slope * 0.5;
+    // All three channels share the ramp (grayscale speckle).
+    for (const fn of ramp.parentElement?.children ?? []) {
+      fn.setAttribute("slope", fmt(slope));
+      fn.setAttribute("intercept", fmt(intercept));
+    }
 
     group.dataset.texture = fmt(a);
   }
@@ -218,22 +224,32 @@ export class StampPaint implements PaintStage {
           <feTurbulence id="${id}-grain-turb" type="fractalNoise"
                         baseFrequency="0.65" numOctaves="3" seed="11"
                         stitchTiles="stitch" result="gn" />
-          <feColorMatrix in="gn" type="luminanceToAlpha" result="gl" />
-          <!-- The contrast crush: a steep alpha ramp turns the soft noise into
-               sparse hard specks. High slope + negative intercept = stark sand;
-               gentle slope = soft speckle. (Tuned in updateGrain.) -->
-          <feComponentTransfer in="gl" result="gspeck">
-            <feFuncA id="${id}-grain-ramp" type="linear" slope="6" intercept="-2.2" />
+          <!-- Grayscale speckle centered on mid-gray. Blending this with
+               soft-light modulates EACH tone proportionally (lights nudge up,
+               darks nudge down by a relative amount), so the grain reads evenly
+               across white and shadow alike — unlike a fixed dark speck stamped
+               on top, which only shows on light areas. -->
+          <feColorMatrix in="gn" type="matrix"
+            values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0.33 0.33 0.33 0 0"
+            result="glum" />
+          <!-- Contrast crush: a steep ramp around mid-gray turns the soft noise
+               into stark sand; gentle slope = soft speckle. Centered so the mean
+               stays ~0.5 (neutral) and only the deviation grows with contrast.
+               The texture amount scales the deviation in updateGrain. -->
+          <feComponentTransfer in="glum" result="gspeck">
+            <feFuncR id="${id}-grain-ramp" type="linear" slope="6" intercept="-2.5" />
+            <feFuncG type="linear" slope="6" intercept="-2.5" />
+            <feFuncB type="linear" slope="6" intercept="-2.5" />
           </feComponentTransfer>
-          <!-- Clip specks to the cloud, tint them with the shadow color. -->
-          <feComposite in="gspeck" in2="shape" operator="in" result="gmask" />
-          <feFlood id="${id}-grain-flood" flood-color="var(--shadow)"
-                   flood-opacity="0.5" result="gcolor" />
-          <feComposite in="gcolor" in2="gmask" operator="in" result="gsand" />
-          <feMerge>
-            <feMergeNode in="shape" />
-            <feMergeNode in="gsand" />
-          </feMerge>
+          <!-- Clip the speckle to the cloud, then soft-light blend it over the
+               body. The grain's opacity (amount) is the flood alpha below. -->
+          <feComposite in="gspeck" in2="shape" operator="in" result="gclip" />
+          <feFlood id="${id}-grain-flood" flood-color="#fff"
+                   flood-opacity="0.5" result="gamt" />
+          <feComposite in="gclip" in2="gamt" operator="in" result="grain" />
+          <feBlend in="shape" in2="grain" mode="soft-light" result="textured" />
+          <!-- Re-clip to the shape's alpha so the blend can't spill past the rim. -->
+          <feComposite in="textured" in2="shape" operator="in" />
         </filter>
 
       </defs>
