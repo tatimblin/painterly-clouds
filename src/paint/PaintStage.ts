@@ -93,6 +93,6 @@ export const TONE_RAMP: string[] = [
   "#51b4fe",
   "#84b9fe",
   "#afbffe",
-  "#bee1fe",
-  "#e8f6ff",
+  "#cfe6ff",
+  "#f4fbff", // sunlit top — near-white so the lit crowns read bright
 ];

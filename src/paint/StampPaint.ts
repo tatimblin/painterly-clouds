@@ -280,11 +280,8 @@ export class StampPaint implements PaintStage {
     bands: number,
   ): void {
     const id = this.id;
-    // Largest first so big dark body strokes sit behind small light crowns.
-    const backToFront = [...stamps].sort((a, b) => b.r - a.r);
 
-    // Cloud vertical bounds, so tone can follow height (lit from above):
-    // tops read white, the lower body and underside fall into shadow.
+    // Cloud vertical bounds, so tone can carry a gentle "lit from above" term.
     let minY = Infinity;
     let maxY = -Infinity;
     for (const s of stamps) {
@@ -294,11 +291,26 @@ export class StampPaint implements PaintStage {
     const span = Math.max(1, maxY - minY);
 
     const value = (s: Stamp): number => {
-      // Mostly height (light from above) + a prominence nudge so crowns pop and
-      // creases sink. High value → white tops; low → shadowed base.
+      // Two terms build volume:
+      //  - prominence (lit): per-lobe form — crowns light, creases dark — so a
+      //    bump anywhere reads as a rounded billow regardless of height.
+      //  - height: light from above. The cloud is lit from the top, so the upper
+      //    half should read distinctly brighter. Height is weighted strongly and
+      //    eased (sqrt) so it lifts the top half hard while the prominence term
+      //    still carves form within each region.
       const height = 1 - (s.y - minY) / span; // 1 at top, 0 at bottom
-      return clamp01(height * 0.7 + s.lit * 0.45 - 0.1);
+      const topLight = Math.sqrt(height); // bias brightness toward the top half
+      return clamp01(0.04 + topLight * 0.6 + s.lit * 0.42);
     };
+
+    // Draw order conveys depth: DARKEST first (back), LIGHTEST last (front), so
+    // lit crowns always paint over the shadowed creases and undersides behind
+    // them — light reads as forward, building stacked-billow volume. (Was sorted
+    // by size, which is unrelated to light and gave no depth read.) Radius is the
+    // tie-break so big masses sit behind smaller lobes at equal value.
+    const backToFront = [...stamps].sort(
+      (a, b) => value(a) - value(b) || b.r - a.r,
+    );
 
     // Flat tonal body — one flat tone per stroke, quantized into `bands` levels
     // by value. More bands = smoother gradation; fewer = posterized/graphic.
