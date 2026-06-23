@@ -48,20 +48,29 @@ export class StampPaint implements PaintStage {
 
     const stamps = decodeStamps(geometry.stamps);
     const group = svg.querySelector<SVGGElement>(`#${this.id}-cloud`);
+    const spec = svg.querySelector<SVGGElement>(`#${this.id}-spec`);
+    const maskBody = svg.querySelector<SVGGElement>(`#${this.id}-mask-body`);
+    const grain = svg.querySelector<SVGRectElement>(`#${this.id}-grain-rect`);
     const emptyMark = svg.querySelector<SVGTextElement>(`#${this.id}-empty`);
-    if (!group || !emptyMark) return;
+    if (!group || !spec || !maskBody || !grain || !emptyMark) return;
 
     // Empty state: no stamps means no cloud at these settings.
     if (stamps.length === 0) {
       group.replaceChildren();
+      spec.replaceChildren();
+      maskBody.replaceChildren();
       group.setAttribute("visibility", "hidden");
+      spec.setAttribute("visibility", "hidden");
+      grain.setAttribute("visibility", "hidden");
       emptyMark.setAttribute("visibility", "visible");
       return;
     }
     group.setAttribute("visibility", "visible");
+    spec.setAttribute("visibility", "visible");
+    grain.setAttribute("visibility", "visible");
     emptyMark.setAttribute("visibility", "hidden");
 
-    this.renderStamps(group, stamps);
+    this.renderStamps(group, spec, maskBody, stamps);
   }
 
   dispose(container: HTMLElement): void {
@@ -101,43 +110,71 @@ export class StampPaint implements PaintStage {
           <stop offset="1" stop-color="var(--sky-bottom)" />
         </linearGradient>
 
-        <!-- The cloud is PAINTED, not rendered: flat smudge strokes in a few
-             slightly-different cloud tones (shade / mid / pale / white) that
-             blend at their soft edges. Form comes from WHERE the tones sit —
-             darker low and in creases, lighter on the lit tops — not from any
-             3D gradient inside a stroke. Each stroke is one flat color with a
-             soft feathered edge so neighbours smudge together. -->
+        <!-- The cloud is PAINTED, not rendered: flat strokes in a few
+             slightly-different cloud tones (shade / mid / pale / white). Form
+             comes from WHERE the tones sit — darker low and in creases, lighter
+             on the lit tops — not from any 3D gradient inside a stroke. Each
+             stroke is HARD-EDGED (solid to ~97%, only a razor-thin anti-alias
+             falloff), so the tone regions meet at crisp, defined boundaries
+             rather than blurring into each other. -->
         <radialGradient id="${id}-shade" cx="0.5" cy="0.5" r="0.5">
           <stop offset="0" stop-color="var(--shadow)" stop-opacity="1" />
-          <stop offset="0.9" stop-color="var(--shadow)" stop-opacity="1" />
+          <stop offset="0.97" stop-color="var(--shadow)" stop-opacity="1" />
           <stop offset="1" stop-color="var(--shadow)" stop-opacity="0" />
         </radialGradient>
         <radialGradient id="${id}-mid" cx="0.5" cy="0.5" r="0.5">
           <stop offset="0" stop-color="var(--mid)" stop-opacity="1" />
-          <stop offset="0.9" stop-color="var(--mid)" stop-opacity="1" />
+          <stop offset="0.97" stop-color="var(--mid)" stop-opacity="1" />
           <stop offset="1" stop-color="var(--mid)" stop-opacity="0" />
         </radialGradient>
         <radialGradient id="${id}-pale" cx="0.5" cy="0.5" r="0.5">
           <stop offset="0" stop-color="var(--pale)" stop-opacity="1" />
-          <stop offset="0.9" stop-color="var(--pale)" stop-opacity="1" />
+          <stop offset="0.97" stop-color="var(--pale)" stop-opacity="1" />
           <stop offset="1" stop-color="var(--pale)" stop-opacity="0" />
         </radialGradient>
         <radialGradient id="${id}-white" cx="0.5" cy="0.5" r="0.5">
           <stop offset="0" stop-color="var(--highlight)" stop-opacity="1" />
-          <stop offset="0.9" stop-color="var(--highlight)" stop-opacity="1" />
+          <stop offset="0.97" stop-color="var(--highlight)" stop-opacity="1" />
           <stop offset="1" stop-color="var(--highlight)" stop-opacity="0" />
         </radialGradient>
 
-        <!-- A whisper of blur only — just enough to knit the flat strokes at
-             their edges like a smudge, while each stroke stays a distinct mark.
-             More than this and the strokes turn to fog. -->
-        <filter id="${id}-smudge" x="-10%" y="-10%" width="120%" height="120%">
-          <feGaussianBlur stdDeviation="0.35" />
+        <!-- A nearly-solid white for the SHARP lit accents — held flat almost to
+             the rim so highlights read as crisp catch-light, not soft glow. -->
+        <radialGradient id="${id}-spec" cx="0.5" cy="0.5" r="0.5">
+          <stop offset="0" stop-color="var(--highlight)" stop-opacity="1" />
+          <stop offset="0.78" stop-color="var(--highlight)" stop-opacity="1" />
+          <stop offset="1" stop-color="var(--highlight)" stop-opacity="0" />
+        </radialGradient>
+
+        <!-- Fine paint grain — high-frequency monochrome noise. Overlaid at low
+             opacity and clipped to the cloud, it breaks up the flat tone fills
+             so they read as painted, not digitally smooth. Seeded for
+             determinism. -->
+        <filter id="${id}-grain" x="0" y="0" width="100%" height="100%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2"
+                        seed="0" stitchTiles="stitch" result="n" />
+          <feColorMatrix in="n" type="matrix"
+            values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="na" />
         </filter>
+
+        <!-- Mask confining the grain to the cloud silhouette: a white copy of
+             the body strokes (filled in renderStamps). -->
+        <mask id="${id}-grain-mask">
+          <g id="${id}-mask-body"></g>
+        </mask>
+
       </defs>
 
       <rect x="0" y="0" width="${res}" height="${res}" fill="url(#${id}-sky)" />
-      <g id="${id}-cloud" filter="url(#${id}-smudge)" visibility="hidden"></g>
+      <!-- The flat-tone body — hard-edged strokes, no blur, so tone regions meet
+           at crisp boundaries. -->
+      <g id="${id}-cloud" visibility="hidden"></g>
+      <!-- Sharp lit accents. -->
+      <g id="${id}-spec" visibility="hidden"></g>
+      <!-- Paint grain, clipped to the cloud silhouette via a mask. -->
+      <rect id="${id}-grain-rect" x="0" y="0" width="${res}" height="${res}"
+            filter="url(#${id}-grain)" mask="url(#${id}-grain-mask)"
+            opacity="0.06" visibility="hidden" />
       <text id="${id}-empty" x="50%" y="50%" text-anchor="middle"
             fill="rgba(255,255,255,0.6)" font-size="${res * 0.05}"
             visibility="hidden">no cloud at these settings</text>
@@ -161,7 +198,12 @@ export class StampPaint implements PaintStage {
    * Every stroke is a LUMPY BLOB (radius wobbles around its circumference),
    * seeded per stamp, so overlaps read as cauliflower strokes, not balls.
    */
-  private renderStamps(group: SVGGElement, stamps: Stamp[]): void {
+  private renderStamps(
+    group: SVGGElement,
+    spec: SVGGElement,
+    maskBody: SVGGElement,
+    stamps: Stamp[],
+  ): void {
     const id = this.id;
     // Largest first so big dark body strokes sit behind small light crowns.
     const backToFront = [...stamps].sort((a, b) => b.r - a.r);
@@ -176,27 +218,54 @@ export class StampPaint implements PaintStage {
     }
     const span = Math.max(1, maxY - minY);
 
-    const parts: string[] = [];
+    const value = (s: Stamp): number => {
+      // Mostly height (light from above) + a prominence nudge so crowns pop and
+      // creases sink. High value → white tops; low → shadowed base.
+      const height = 1 - (s.y - minY) / span; // 1 at top, 0 at bottom
+      return clamp01(height * 0.7 + s.lit * 0.45 - 0.1);
+    };
+
+    // Flat tonal body — one flat tone per stroke by value. The same blob path
+    // doubles as the grain mask (filled white), so grain is confined to the
+    // cloud silhouette.
+    const body: string[] = [];
+    const mask: string[] = [];
     for (let i = 0; i < backToFront.length; i++) {
       const s = backToFront[i];
-      // Value = mostly height (light from above) + a prominence nudge so crowns
-      // pop and creases sink. High value → white tops; low → shadowed base.
-      const height = 1 - (s.y - minY) / span; // 1 at top, 0 at bottom
-      const value = clamp01(height * 0.7 + s.lit * 0.45 - 0.1);
+      const v = value(s);
       const tone =
-        value < 0.32
+        v < 0.32
           ? `${id}-shade`
-          : value < 0.55
+          : v < 0.55
             ? `${id}-mid`
-            : value < 0.76
+            : v < 0.76
               ? `${id}-pale`
               : `${id}-white`;
-      parts.push(
-        `<path d="${blobPath(s.x, s.y, s.r, i * 2)}" fill="url(#${tone})" />`,
+      const d = blobPath(s.x, s.y, s.r, i * 2);
+      body.push(`<path d="${d}" fill="url(#${tone})" />`);
+      mask.push(`<path d="${d}" fill="#fff" />`);
+    }
+    group.innerHTML = body.join("");
+    maskBody.innerHTML = mask.join("");
+
+    // Sharp lit accents — crisp catch-light on the brightest, most prominent
+    // crowns, nudged to the lit upper-right. Lives in the unfiltered `spec`
+    // group, so the smudge blur never softens it.
+    const SPEC_THRESHOLD = 0.8;
+    const accents: string[] = [];
+    for (let i = 0; i < stamps.length; i++) {
+      const s = stamps[i];
+      // Require both a high overall value and genuine local prominence, so only
+      // true lit crowns catch the light — not every high stroke.
+      if (value(s) < SPEC_THRESHOLD || s.lit < 0.55) continue;
+      const hr = s.r * 0.42;
+      const hx = s.x + s.r * 0.22;
+      const hy = s.y - s.r * 0.26;
+      accents.push(
+        `<path d="${blobPath(hx, hy, hr, i * 2 + 11)}" fill="url(#${id}-spec)" />`,
       );
     }
-
-    group.innerHTML = parts.join("");
+    spec.innerHTML = accents.join("");
   }
 
   private applyPalette(svg: SVGSVGElement, palette: Palette): void {

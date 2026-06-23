@@ -145,8 +145,8 @@ describe("StampPaint", () => {
     });
     const svg = container.querySelector("svg")!;
     expect(svg).not.toBeNull();
-    // 4 flat tone gradients (shade/mid/pale/white) are radial; sky is linear.
-    expect(svg.querySelectorAll("radialGradient").length).toBe(4);
+    // 4 flat tone gradients + the sharp-accent gradient are radial; sky linear.
+    expect(svg.querySelectorAll("radialGradient").length).toBe(5);
     expect(svg.querySelector("linearGradient")).not.toBeNull();
   });
 
