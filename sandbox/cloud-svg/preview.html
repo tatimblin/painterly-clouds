@@ -1,0 +1,28 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>painterly cloud — preview vs reference</title>
+  <style>
+    body { margin: 0; background: #11151c; font: 13px/1.4 system-ui, sans-serif; color: #ccd; }
+    .row { display: flex; flex-direction: column; }
+    figure { margin: 0; }
+    figcaption { padding: 6px 10px; color: #8aa; }
+    .frame { width: 1181px; height: 737px; max-width: 100%; }
+    .frame img, .frame object { width: 1181px; height: 737px; display: block; }
+    @media (max-width: 2400px) { .frame, .frame img, .frame object { width: 100%; height: auto; } }
+  </style>
+</head>
+<body>
+  <div class="row">
+    <figure>
+      <figcaption>candidate — cloud.svg</figcaption>
+      <div class="frame"><object id="svg" type="image/svg+xml" data="cloud.svg"></object></div>
+    </figure>
+    <figure>
+      <figcaption>reference — cloud-pair-wide.png</figcaption>
+      <div class="frame"><img id="ref" src="../../docs/reference/cloud-pair-wide.png"></div>
+    </figure>
+  </div>
+</body>
+</html>

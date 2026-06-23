@@ -1,0 +1,251 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Hand-authored painterly cloud — target: docs/reference/cloud-pair-wide.png
+  Approach: geometry carries volume (gradient-filled overlapping lobes),
+  filters carry texture (metaball merge + two-scale cauliflower edge + grain).
+  Standalone art exploration; not wired into the generator build.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1181 737" width="1181" height="737">
+  <defs>
+    <!-- Sky: vivid electric blue, vertical, sampled from the reference. -->
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0"    stop-color="#0230ff"/>
+      <stop offset="0.40" stop-color="#062fff"/>
+      <stop offset="0.62" stop-color="#1b50fe"/>
+      <stop offset="0.82" stop-color="#2f74ff"/>
+      <stop offset="1"    stop-color="#3f8cff"/>
+    </linearGradient>
+
+    <!-- Per-lobe sphere shading. Four variants with different highlight focus,
+         radius and rim depth so neighbouring puffs don't share an identical
+         bright spot — the main "repeating circles" tell. Lobes are assigned a
+         variant by hand to scatter the highlight placement. -->
+    <radialGradient id="lobeA" cx="0.46" cy="0.30" r="0.78" fx="0.40" fy="0.22">
+      <stop offset="0"    stop-color="#ffffff"/>
+      <stop offset="0.5"  stop-color="#f0f7ff"/>
+      <stop offset="0.78" stop-color="#cee2ff"/>
+      <stop offset="0.93" stop-color="#9ec8ff"/>
+      <stop offset="1"    stop-color="#74b3fd"/>
+    </radialGradient>
+    <radialGradient id="lobeB" cx="0.58" cy="0.36" r="0.7" fx="0.54" fy="0.30">
+      <stop offset="0"    stop-color="#fdfeff"/>
+      <stop offset="0.46" stop-color="#e7f1ff"/>
+      <stop offset="0.74" stop-color="#bed8ff"/>
+      <stop offset="0.9"  stop-color="#8dbeff"/>
+      <stop offset="1"    stop-color="#62abfb"/>
+    </radialGradient>
+    <radialGradient id="lobeC" cx="0.4" cy="0.26" r="0.84" fx="0.32" fy="0.18">
+      <stop offset="0"    stop-color="#ffffff"/>
+      <stop offset="0.55" stop-color="#f4f9ff"/>
+      <stop offset="0.82" stop-color="#d6e6ff"/>
+      <stop offset="0.95" stop-color="#a7ccff"/>
+      <stop offset="1"    stop-color="#80b8fd"/>
+    </radialGradient>
+    <radialGradient id="lobeD" cx="0.52" cy="0.42" r="0.66" fx="0.5" fy="0.36">
+      <stop offset="0"    stop-color="#f7fbff"/>
+      <stop offset="0.42" stop-color="#dfeeff"/>
+      <stop offset="0.72" stop-color="#b2d2ff"/>
+      <stop offset="0.9"  stop-color="#82baff"/>
+      <stop offset="1"    stop-color="#5aa6fb"/>
+    </radialGradient>
+
+    <!-- Whole-mass vertical wash, multiplied lightly on top so the cluster's own
+         undersides darken (bottom rows of lobes sit in shade). -->
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0"    stop-color="#fbfdff"/>
+      <stop offset="0.38" stop-color="#dbebff"/>
+      <stop offset="0.68" stop-color="#92c2ff"/>
+      <stop offset="1"    stop-color="#4ea6fe"/>
+    </linearGradient>
+
+    <!-- Body filter: keep each lobe's radial shading (no metaball merge), just
+         (a) soften to a painted edge and (b) cut a two-scale cauliflower edge
+         with coarse + fine displacement passes. Volume/crevices come from the
+         per-lobe radial gradients drawn back-to-front, not from the filter. -->
+    <filter id="puff" x="-30%" y="-30%" width="160%" height="160%"
+            color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="2" result="soft"/>
+      <!-- coarse warp: a bigger, lower-frequency push that genuinely deforms the
+           round outlines (asymmetric lobes) so puffs stop reading as circles. -->
+      <feTurbulence type="fractalNoise" baseFrequency="0.009 0.013" numOctaves="3"
+                    seed="11" stitchTiles="stitch" result="coarse"/>
+      <feDisplacementMap in="soft" in2="coarse" scale="40"
+                         xChannelSelector="R" yChannelSelector="G" result="warp"/>
+      <!-- mid bumps: lobe-scale undulation that adds bulges/dents between rim and
+           centre, breaking the smooth gradient interior. -->
+      <feTurbulence type="fractalNoise" baseFrequency="0.045 0.05" numOctaves="2"
+                    seed="3" stitchTiles="stitch" result="mid"/>
+      <feDisplacementMap in="warp" in2="mid" scale="18"
+                         xChannelSelector="R" yChannelSelector="G" result="warp2"/>
+      <!-- fine torn-rim pass: small cauliflower bites along the edge. -->
+      <feTurbulence type="fractalNoise" baseFrequency="0.14 0.12" numOctaves="3"
+                    seed="29" stitchTiles="stitch" result="fine"/>
+      <feDisplacementMap in="warp2" in2="fine" scale="10"
+                         xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+
+    <!-- Form-fill + value pass (artist steps 3-4). Applied to the ALREADY-
+         rendered cloud (nested over #puff), so the height field is the cloud's
+         real geometry — not random noise (the mistake in earlier attempts).
+         SourceAlpha is the displaced silhouette; blurring it yields a smooth
+         dome that bulges over lobes and dips in the crevices between them.
+         feDiffuseLighting on that dome brightens lobe tops and darkens valleys
+         + undersides THROUGH THE INTERIOR, soft-lit over the colored cloud. A
+         specular pass pops the brightest sunlit crowns (step 6). -->
+    <filter id="form" x="-30%" y="-30%" width="160%" height="160%"
+            color-interpolation-filters="sRGB">
+      <!-- height field from the actual cloud silhouette. A small blur keeps the
+           per-lobe bumps + crevices (a big blur smears them into one dome and
+           gives a single hard terminator band — the v8 mistake). -->
+      <feGaussianBlur in="SourceAlpha" stdDeviation="4" result="h"/>
+      <!-- directional diffuse: bright lobe tops, dark valleys + undersides.
+           Lower surfaceScale = gentler, no hard terminator. -->
+      <feDiffuseLighting in="h" surfaceScale="4" diffuseConstant="1.1"
+                         lighting-color="#fff3de" result="diff">
+        <feDistantLight azimuth="305" elevation="42"/>
+      </feDiffuseLighting>
+      <!-- Lift the shadow floor so valleys read cool-mid, never grey-black. With
+           soft-light (0.5 neutral) this keeps the darkening gentle. -->
+      <feComponentTransfer in="diff" result="diffLift">
+        <feFuncR type="linear" slope="0.5" intercept="0.42"/>
+        <feFuncG type="linear" slope="0.52" intercept="0.43"/>
+        <feFuncB type="linear" slope="0.54" intercept="0.46"/>
+      </feComponentTransfer>
+      <!-- INSET the shading: erode the silhouette so the form pass only touches
+           the INTERIOR. Otherwise the blurred-alpha normals at the rim point
+           away from the light and paint a dark halo around the whole cloud —
+           the bug. The eroded+blurred core mask leaves a clean bright rim. -->
+      <feMorphology in="SourceAlpha" operator="erode" radius="8" result="core"/>
+      <feGaussianBlur in="core" stdDeviation="5" result="coreSoft"/>
+      <feComposite in="diffLift" in2="coreSoft" operator="in" result="diffM"/>
+      <feBlend in="SourceGraphic" in2="diffM" mode="soft-light" result="shaded"/>
+      <!-- specular highlight on the brightest crowns (kept on full alpha — a
+           bright rim here is desirable, matching the reference's lit edges). -->
+      <feSpecularLighting in="h" surfaceScale="4" specularConstant="0.6"
+                          specularExponent="20" lighting-color="#ffffff" result="spec">
+        <feDistantLight azimuth="305" elevation="50"/>
+      </feSpecularLighting>
+      <feComposite in="spec" in2="SourceAlpha" operator="in" result="specM"/>
+      <feComposite in="specM" in2="shaded" operator="arithmetic"
+                   k1="0" k2="0.55" k3="1" k4="0"/>
+    </filter>
+
+    <!-- Painterly grain, soft-light over the whole scene. -->
+    <filter id="grain" x="0" y="0" width="100%" height="100%"
+            color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.6" numOctaves="2"
+                    seed="7" stitchTiles="stitch" result="n"/>
+      <feColorMatrix in="n" type="saturate" values="0"/>
+    </filter>
+
+    <!-- One mass = a cluster of overlapping lobes, drawn BACK-TO-FRONT (lower/
+         rear lobes first) so each front lobe's shaded rim overlaps the one
+         behind it, cutting blue crevice seams between puffs. Every lobe is its
+         own lit sphere via fill="url(#lobe)". -->
+    <!-- Left mass: a flat horizontal ridge that tapers into a thin wispy tail on
+         the left. Bottom is one soft slab; the top carries many small bumps. -->
+    <!-- The WHOLE mass is packed with overlapping rounded clumps (not big smooth
+         slabs) so the form-lighting pass has real lobe bumps + crevices to shade
+         through the interior, top to bottom. Drawn BACK-TO-FRONT: lower/rear
+         clumps first, front crowns last. -->
+    <g id="mass-left">
+      <!-- back filler clumps establishing the silhouette envelope -->
+      <ellipse cx="210" cy="416" rx="70" ry="42" fill="url(#lobeD)" transform="rotate(4 210 416)"/>
+      <ellipse cx="300" cy="420" rx="80" ry="46" fill="url(#lobeD)" transform="rotate(-3 300 420)"/>
+      <ellipse cx="396" cy="418" rx="78" ry="44" fill="url(#lobeD)" transform="rotate(5 396 418)"/>
+      <ellipse cx="476" cy="410" rx="62" ry="40" fill="url(#lobeD)" transform="rotate(-6 476 410)"/>
+      <!-- tapering wispy tail to the left -->
+      <ellipse cx="120" cy="396" rx="56" ry="26" fill="url(#lobeB)" transform="rotate(8 120 396)"/>
+      <ellipse cx="70"  cy="380" rx="34" ry="15" fill="url(#lobeD)"/>
+      <ellipse cx="36"  cy="370" rx="18" ry="9"  fill="url(#lobeB)"/>
+      <!-- lower-front clumps: rounded forms across the belly so crevices read low -->
+      <ellipse cx="178" cy="392" rx="44" ry="36" fill="url(#lobeB)" transform="rotate(7 178 392)"/>
+      <ellipse cx="244" cy="396" rx="48" ry="40" fill="url(#lobeA)" transform="rotate(-9 244 396)"/>
+      <ellipse cx="318" cy="400" rx="54" ry="44" fill="url(#lobeC)" transform="rotate(6 318 400)"/>
+      <ellipse cx="392" cy="396" rx="48" ry="40" fill="url(#lobeA)" transform="rotate(-7 392 396)"/>
+      <ellipse cx="452" cy="392" rx="42" ry="34" fill="url(#lobeB)" transform="rotate(10 452 392)"/>
+      <!-- mid band clumps -->
+      <ellipse cx="214" cy="356" rx="46" ry="40" fill="url(#lobeC)" transform="rotate(-12 214 356)"/>
+      <ellipse cx="286" cy="358" rx="52" ry="46" fill="url(#lobeA)" transform="rotate(8 286 358)"/>
+      <ellipse cx="360" cy="360" rx="54" ry="46" fill="url(#lobeB)" transform="rotate(-6 360 360)"/>
+      <ellipse cx="432" cy="358" rx="46" ry="40" fill="url(#lobeC)" transform="rotate(11 432 358)"/>
+      <!-- top bumpy ridge crowns (front, brightest) -->
+      <ellipse cx="200" cy="330" rx="40" ry="36" fill="url(#lobeA)" transform="rotate(-14 200 330)"/>
+      <ellipse cx="258" cy="316" rx="46" ry="42" fill="url(#lobeC)" transform="rotate(10 258 316)"/>
+      <ellipse cx="318" cy="308" rx="50" ry="46" fill="url(#lobeA)" transform="rotate(-8 318 308)"/>
+      <ellipse cx="380" cy="314" rx="46" ry="42" fill="url(#lobeB)" transform="rotate(16 380 314)"/>
+      <ellipse cx="438" cy="326" rx="42" ry="38" fill="url(#lobeC)" transform="rotate(-12 438 326)"/>
+      <!-- taller secondary crowns for the two-scale look -->
+      <ellipse cx="292" cy="288" rx="34" ry="32" fill="url(#lobeC)" transform="rotate(-18 292 288)"/>
+      <ellipse cx="346" cy="284" rx="36" ry="34" fill="url(#lobeA)" transform="rotate(12 346 284)"/>
+    </g>
+
+    <!-- Right mass: smaller, same clump-packed profile. -->
+    <g id="mass-right">
+      <!-- back filler -->
+      <ellipse cx="770" cy="414" rx="66" ry="42" fill="url(#lobeD)" transform="rotate(5 770 414)"/>
+      <ellipse cx="852" cy="416" rx="76" ry="44" fill="url(#lobeD)" transform="rotate(-4 852 416)"/>
+      <ellipse cx="924" cy="408" rx="58" ry="40" fill="url(#lobeD)" transform="rotate(7 924 408)"/>
+      <!-- right-side wisp -->
+      <ellipse cx="1006" cy="392" rx="44" ry="20" fill="url(#lobeB)" transform="rotate(6 1006 392)"/>
+      <ellipse cx="1056" cy="384" rx="24" ry="11" fill="url(#lobeD)"/>
+      <!-- lower-front belly clumps -->
+      <ellipse cx="744" cy="396" rx="42" ry="34" fill="url(#lobeB)" transform="rotate(8 744 396)"/>
+      <ellipse cx="810" cy="400" rx="50" ry="42" fill="url(#lobeA)" transform="rotate(-7 810 400)"/>
+      <ellipse cx="880" cy="398" rx="48" ry="40" fill="url(#lobeC)" transform="rotate(6 880 398)"/>
+      <ellipse cx="940" cy="392" rx="40" ry="34" fill="url(#lobeB)" transform="rotate(-9 940 392)"/>
+      <!-- mid band -->
+      <ellipse cx="774" cy="358" rx="48" ry="42" fill="url(#lobeC)" transform="rotate(-10 774 358)"/>
+      <ellipse cx="844" cy="358" rx="52" ry="46" fill="url(#lobeA)" transform="rotate(9 844 358)"/>
+      <ellipse cx="910" cy="360" rx="44" ry="38" fill="url(#lobeB)" transform="rotate(-6 910 360)"/>
+      <!-- top crowns -->
+      <ellipse cx="760" cy="328" rx="40" ry="36" fill="url(#lobeA)" transform="rotate(-13 760 328)"/>
+      <ellipse cx="820" cy="316" rx="46" ry="42" fill="url(#lobeC)" transform="rotate(11 820 316)"/>
+      <ellipse cx="882" cy="322" rx="42" ry="38" fill="url(#lobeA)" transform="rotate(-7 882 322)"/>
+      <ellipse cx="838" cy="292" rx="32" ry="30" fill="url(#lobeC)" transform="rotate(15 838 292)"/>
+    </g>
+
+    <!-- detached drifting fragments — small puffs scattered above, below and
+         between the masses, like the reference. -->
+    <g id="fragments">
+      <ellipse cx="150" cy="250" rx="26" ry="15" fill="url(#lobeB)" transform="rotate(-10 150 250)"/>
+      <ellipse cx="240" cy="218" rx="20" ry="12" fill="url(#lobeD)" transform="rotate(8 240 218)"/>
+      <ellipse cx="430" cy="232" rx="30" ry="17" fill="url(#lobeB)" transform="rotate(-6 430 232)"/>
+      <ellipse cx="556" cy="300" rx="24" ry="14" fill="url(#lobeD)" transform="rotate(12 556 300)"/>
+      <ellipse cx="610" cy="246" rx="18" ry="11" fill="url(#lobeB)"/>
+      <ellipse cx="300" cy="500" rx="40" ry="20" fill="url(#lobeD)" transform="rotate(-5 300 500)"/>
+      <ellipse cx="206" cy="486" rx="24" ry="13" fill="url(#lobeB)" transform="rotate(9 206 486)"/>
+      <ellipse cx="470" cy="492" rx="30" ry="16" fill="url(#lobeD)" transform="rotate(-8 470 492)"/>
+      <ellipse cx="690" cy="470" rx="26" ry="14" fill="url(#lobeB)" transform="rotate(7 690 470)"/>
+      <ellipse cx="640" cy="372" rx="20" ry="12" fill="url(#lobeD)"/>
+      <ellipse cx="980" cy="318" rx="26" ry="15" fill="url(#lobeB)" transform="rotate(-11 980 318)"/>
+      <ellipse cx="894" cy="476" rx="30" ry="16" fill="url(#lobeD)" transform="rotate(6 894 476)"/>
+    </g>
+  </defs>
+
+  <!-- 1. sky -->
+  <rect x="0" y="0" width="1181" height="737" fill="url(#sky)"/>
+
+  <!-- 2-6. cloud render. Inner #puff group = per-lobe sphere gradients + the
+       two-scale cauliflower edge. The outer #form filter then lights the whole
+       rendered cloud's real silhouette (steps 3-4-6): interior form volume,
+       crevice/underside shadow, and specular crowns. -->
+  <g filter="url(#form)">
+    <g filter="url(#puff)">
+      <use href="#fragments"/>
+      <use href="#mass-left"/>
+      <use href="#mass-right"/>
+    </g>
+
+    <!-- cluster underside wash: multiply the vertical body gradient over the same
+         silhouettes so the whole mass falls off bright top → cool shadowed base. -->
+    <g fill="url(#body)" filter="url(#puff)" style="mix-blend-mode:multiply" opacity="0.5">
+      <use href="#mass-left"/>
+      <use href="#mass-right"/>
+    </g>
+  </g>
+
+  <!-- 8. grain overlay -->
+  <rect x="0" y="0" width="1181" height="737" filter="url(#grain)"
+        style="mix-blend-mode:soft-light" opacity="0.28"/>
+</svg>
