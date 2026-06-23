@@ -30,19 +30,28 @@ const textureEl = document.getElementById("texture") as HTMLInputElement;
 const grainSizeEl = document.getElementById("grain-size") as HTMLInputElement;
 const grainContrastEl = document.getElementById("grain-contrast") as HTMLInputElement;
 const grainColorEl = document.getElementById("grain-color") as HTMLInputElement;
+const lightIntensityEl = document.getElementById("light-intensity") as HTMLInputElement;
+const sunAngleEl = document.getElementById("sun-angle") as HTMLInputElement;
 const puffinessVal = document.getElementById("puffiness-val") as HTMLElement;
 const detailVal = document.getElementById("detail-val") as HTMLElement;
 const colorsVal = document.getElementById("colors-val") as HTMLElement;
 const textureVal = document.getElementById("texture-val") as HTMLElement;
 const grainSizeVal = document.getElementById("grain-size-val") as HTMLElement;
 const grainContrastVal = document.getElementById("grain-contrast-val") as HTMLElement;
+const lightIntensityVal = document.getElementById("light-intensity-val") as HTMLElement;
+const sunAngleVal = document.getElementById("sun-angle-val") as HTMLElement;
 const seedEl = document.getElementById("seed") as HTMLInputElement;
 const reseedEl = document.getElementById("reseed") as HTMLButtonElement;
 const copyEl = document.getElementById("copy") as HTMLButtonElement;
+const presetOvercastEl = document.getElementById("preset-overcast") as HTMLButtonElement;
+const presetLowSunEl = document.getElementById("preset-lowsun") as HTMLButtonElement;
+const presetTopSunEl = document.getElementById("preset-topsun") as HTMLButtonElement;
 
 // --- demo state --------------------------------------------------------------
 
-let controls: Controls = controlsFromConfig(defaultConfig());
+// The package default is intensity 0 (flat top-lit), but the demo opens with a
+// gentle low sun so the directional shading is visible out of the box.
+let controls: Controls = { ...controlsFromConfig(defaultConfig()), lightIntensity: 0.6, sunAngle: 0.28 };
 // grainColor is a string, not a numeric Control — tracked separately.
 let grainColor: string = defaultConfig().grainColor;
 let seed = 1;
@@ -67,6 +76,10 @@ function syncInputs(): void {
   textureVal.textContent = controls.texture.toFixed(2);
   grainSizeVal.textContent = controls.grainSize.toFixed(2);
   grainContrastVal.textContent = controls.grainContrast.toFixed(2);
+  lightIntensityEl.value = String(controls.lightIntensity);
+  sunAngleEl.value = String(controls.sunAngle);
+  lightIntensityVal.textContent = controls.lightIntensity.toFixed(2);
+  sunAngleVal.textContent = controls.sunAngle.toFixed(2);
   grainColorEl.value = grainColor;
   seedEl.value = String(seed);
 }
@@ -118,6 +131,28 @@ grainColorEl.addEventListener("input", () => {
   grainColor = grainColorEl.value;
   render();
 });
+
+lightIntensityEl.addEventListener("input", () => {
+  controls = { ...controls, lightIntensity: Number(lightIntensityEl.value) };
+  lightIntensityVal.textContent = controls.lightIntensity.toFixed(2);
+  render();
+});
+
+sunAngleEl.addEventListener("input", () => {
+  controls = { ...controls, sunAngle: Number(sunAngleEl.value) };
+  sunAngleVal.textContent = controls.sunAngle.toFixed(2);
+  render();
+});
+
+// Lighting presets just move the two sliders — UI sugar, no new config surface.
+function applyPreset(lightIntensity: number, sunAngle: number): void {
+  controls = { ...controls, lightIntensity, sunAngle };
+  syncInputs();
+  render();
+}
+presetOvercastEl.addEventListener("click", () => applyPreset(0, controls.sunAngle));
+presetLowSunEl.addEventListener("click", () => applyPreset(0.8, 0.28));
+presetTopSunEl.addEventListener("click", () => applyPreset(0.6, 0.75));
 
 // Seed commits on change (blur / Enter), not per keystroke, and is validated to
 // a non-negative integer — typing mid-number never fires a half-baked re-gen.

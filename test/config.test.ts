@@ -17,8 +17,18 @@ function ctl(c: {
   grainSize?: number;
   grainContrast?: number;
   colorVariety?: number;
+  sunAngle?: number;
+  lightIntensity?: number;
 }): Controls {
-  return { texture: 0.5, grainSize: 0.35, grainContrast: 0.7, colorVariety: 0.4, ...c };
+  return {
+    texture: 0.5,
+    grainSize: 0.35,
+    grainContrast: 0.7,
+    colorVariety: 0.4,
+    sunAngle: 0.28,
+    lightIntensity: 0,
+    ...c,
+  };
 }
 
 describe("defaultConfig", () => {
@@ -160,6 +170,40 @@ describe("colorVariety", () => {
     expect(normalizeConfig({ colorVariety: 9 }).colorVariety).toBe(1);
     expect(normalizeConfig({ colorVariety: -9 }).colorVariety).toBe(0);
     expect(normalizeConfig({ frequency: 4 }).colorVariety).toBeCloseTo(defaultConfig().colorVariety, 5);
+  });
+});
+
+describe("sun lighting (sunAngle / lightIntensity)", () => {
+  it("default config carries both lighting knobs", () => {
+    expect(defaultConfig().sunAngle).toBeCloseTo(CONTROL_RANGES.sunAngle.default, 5);
+    expect(defaultConfig().lightIntensity).toBeCloseTo(CONTROL_RANGES.lightIntensity.default, 5);
+  });
+
+  it("lightIntensity defaults to 0 so the package look is unchanged", () => {
+    expect(defaultConfig().lightIntensity).toBe(0);
+  });
+
+  it("applyControls passes both through, clamped", () => {
+    const base = defaultConfig();
+    const c = applyControls(base, ctl({ puffiness: 0.5, detail: 0.5, sunAngle: 0.7, lightIntensity: 0.4 }));
+    expect(c.sunAngle).toBeCloseTo(0.7, 5);
+    expect(c.lightIntensity).toBeCloseTo(0.4, 5);
+    expect(applyControls(base, ctl({ puffiness: 0.5, detail: 0.5, sunAngle: 9 })).sunAngle).toBe(1);
+    expect(applyControls(base, ctl({ puffiness: 0.5, detail: 0.5, lightIntensity: -9 })).lightIntensity).toBe(0);
+  });
+
+  it("round-trips through controlsFromConfig", () => {
+    const c = applyControls(defaultConfig(), ctl({ puffiness: 0.5, detail: 0.5, sunAngle: 0.62, lightIntensity: 0.8 }));
+    const recovered = controlsFromConfig(c);
+    expect(recovered.sunAngle).toBeCloseTo(0.62, 5);
+    expect(recovered.lightIntensity).toBeCloseTo(0.8, 5);
+  });
+
+  it("normalizeConfig clamps and fills both", () => {
+    expect(normalizeConfig({ sunAngle: 9 }).sunAngle).toBe(1);
+    expect(normalizeConfig({ lightIntensity: -9 }).lightIntensity).toBe(0);
+    expect(normalizeConfig({ frequency: 4 }).sunAngle).toBeCloseTo(defaultConfig().sunAngle, 5);
+    expect(normalizeConfig({ frequency: 4 }).lightIntensity).toBeCloseTo(defaultConfig().lightIntensity, 5);
   });
 });
 

@@ -104,6 +104,9 @@
       }
       fieldset:disabled { opacity: 0.5; }
       .hint { font-size: 0.75rem; opacity: 0.5; line-height: 1.4; }
+      .presets { display: flex; gap: 0.4rem; }
+      .presets button { flex: 1; padding: 0.4rem 0.3rem; font-size: 0.75rem; }
+      .preset-label { font-size: 0.7rem; opacity: 0.5; text-transform: uppercase; letter-spacing: 0.05em; }
     </style>
   </head>
   <body>
@@ -123,6 +126,25 @@
         <div class="control">
           <label for="detail">Detail <span class="val" id="detail-val"></span></label>
           <input type="range" id="detail" min="0" max="1" step="0.01" />
+        </div>
+
+        <div class="control">
+          <label for="light-intensity">Light intensity <span class="val" id="light-intensity-val"></span></label>
+          <input type="range" id="light-intensity" min="0" max="1" step="0.01" />
+        </div>
+
+        <div class="control">
+          <label for="sun-angle">Sun direction <span class="val" id="sun-angle-val"></span></label>
+          <input type="range" id="sun-angle" min="0" max="1" step="0.01" />
+        </div>
+
+        <div class="control">
+          <span class="preset-label">Lighting presets</span>
+          <div class="presets">
+            <button id="preset-overcast" type="button">Overcast</button>
+            <button id="preset-lowsun" type="button">Low sun</button>
+            <button id="preset-topsun" type="button">Top sun</button>
+          </div>
         </div>
 
         <div class="control">

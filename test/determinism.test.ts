@@ -47,7 +47,7 @@ const GOLDEN = {
   seed: 1_234_567,
   // Recorded native hashes from rust/tests/determinism.rs.
   pointsHash: 0xaee8b53922d4f244n,
-  stampsHash: 0x2ef86aac22531b8cn,
+  stampsHash: 0x7489b6735dd66a9bn,
 };
 
 beforeAll(async () => {

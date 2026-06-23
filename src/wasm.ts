@@ -26,9 +26,10 @@ export interface Geometry {
   resolution: number;
   /** Seed echoed back, for seeding feTurbulence to match. */
   seed: number;
-  /** Lobe stamps as a flat `[x0, y0, r0, lit0, x1, y1, r1, lit1, ...]` array
-   *  (stride 4) in field-grid space. The stamp renderer paints each as a soft
-   *  radial puff; `lit ∈ [0,1]` marks lit billow crowns. */
+  /** Lobe stamps as a flat `[x0, y0, r0, lit0, nx0, ny0, ...]` array (stride 6)
+   *  in field-grid space. The stamp renderer paints each as a soft radial puff;
+   *  `lit ∈ [0,1]` marks lit billow crowns, and `(nx, ny)` is the unit outward
+   *  surface normal used to shade each billow by the sun direction. */
   stamps: Float32Array | number[];
 }
 

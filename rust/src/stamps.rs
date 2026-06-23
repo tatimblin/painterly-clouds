@@ -15,8 +15,8 @@ use crate::contour::shaped_field;
 use crate::noise::FbmParams;
 use crate::rng::Permutation;
 
-/// Stride of the flat stamp array: `(x, y, radius, lit)`.
-pub const STAMP_STRIDE: usize = 4;
+/// Stride of the flat stamp array: `(x, y, radius, lit, nx, ny)`.
+pub const STAMP_STRIDE: usize = 6;
 
 /// Body pass: grid spacing between large interior stroke centers, in field
 /// units. Coarse on purpose — the reference is a modest number of big, distinct
@@ -51,13 +51,32 @@ const RIM_BAND: f32 = 0.22;
 /// center sits above the mean of its ring of neighbors is a billow crown (lit).
 const PROMINENCE_RADIUS: f32 = 5.0;
 
+/// Below this gradient magnitude a stamp's local field is too flat to give a
+/// reliable facing direction, so its normal falls back to "up" (`0, -1`) — under
+/// directional light it then behaves like the renderer's top-lit default.
+const NORMAL_EPS: f32 = 1e-4;
+
+/// The eight compass directions prominence/gradient neighbors are sampled along.
+const DIRS: [(f32, f32); 8] = [
+    (1.0, 0.0),
+    (-1.0, 0.0),
+    (0.0, 1.0),
+    (0.0, -1.0),
+    (0.707, 0.707),
+    (-0.707, 0.707),
+    (0.707, -0.707),
+    (-0.707, -0.707),
+];
+
 /// Derive lobe stamps from a seed + field params + threshold.
 ///
-/// Returns a flat `[x0, y0, r0, lit0, x1, y1, r1, lit1, ...]` array (stride
+/// Returns a flat `[x0, y0, r0, lit0, nx0, ny0, ...]` array (stride
 /// `STAMP_STRIDE`) in field-grid space. Two passes: large body puffs across the
 /// whole mass, and a denser pass of small rim lobes near the silhouette edge.
-/// Each stamp carries `lit ∈ [0,1]` from its local prominence, so the renderer
-/// can light billow crowns wherever they occur, not just at the top.
+/// Each stamp carries `lit ∈ [0,1]` from its local prominence (so the renderer
+/// can light billow crowns wherever they occur) and a unit outward surface
+/// normal `(nx, ny)` from the local field gradient (so the renderer can shade
+/// each billow by a sun direction). `ny < 0` faces up the screen.
 pub fn derive_stamps(
     width: usize,
     height: usize,
@@ -87,27 +106,38 @@ pub fn derive_stamps(
         a + (b - a) * ty
     };
 
-    // Local prominence → lit. Center value vs. the mean of an 8-direction ring;
-    // a crown (above its surroundings) lights up, a valley stays shadowed.
-    let lit = |fx: f32, fy: f32, here: f32| -> f32 {
-        const DIRS: [(f32, f32); 8] = [
-            (1.0, 0.0),
-            (-1.0, 0.0),
-            (0.0, 1.0),
-            (0.0, -1.0),
-            (0.707, 0.707),
-            (-0.707, 0.707),
-            (0.707, -0.707),
-            (-0.707, -0.707),
-        ];
+    // Local prominence → lit, and the local field gradient → outward normal,
+    // both from one 8-direction ring sample (so they stay consistent and cheap).
+    //  - lit: center value vs. the ring mean; a crown (above its surroundings)
+    //    lights up, a valley stays shadowed.
+    //  - normal: the gradient points toward denser field (uphill); the outward
+    //    surface normal is its negation, normalized. Near-flat → "up" fallback.
+    let shade = |fx: f32, fy: f32, here: f32| -> (f32, f32, f32) {
         let mut sum = 0.0;
+        let mut gx = 0.0;
+        let mut gy = 0.0;
         for (dx, dy) in DIRS {
-            sum += sample(fx + dx * PROMINENCE_RADIUS, fy + dy * PROMINENCE_RADIUS);
+            let s = sample(fx + dx * PROMINENCE_RADIUS, fy + dy * PROMINENCE_RADIUS);
+            sum += s;
+            gx += dx * s;
+            gy += dy * s;
         }
         let prominence = here - sum / 8.0;
         // Smoothstep-ish map with a small positive bias so flat-topped crowns
         // still read partly lit. Tuned to the fBm+envelope amplitude band.
-        (0.35 + prominence * 3.5).clamp(0.0, 1.0)
+        let lit = (0.35 + prominence * 3.5).clamp(0.0, 1.0);
+
+        // Outward normal = away from denser field = negated gradient, normalized.
+        let (mut nx, mut ny) = (-gx, -gy);
+        let len = (nx * nx + ny * ny).sqrt();
+        if len > NORMAL_EPS {
+            nx /= len;
+            ny /= len;
+        } else {
+            nx = 0.0;
+            ny = -1.0;
+        }
+        (lit, nx, ny)
     };
 
     let mut stamps = Vec::new();
@@ -140,10 +170,13 @@ pub fn derive_stamps(
                     }
                 }
                 let radius = radius_base + radius_gain * depth;
+                let (lit, nx, ny) = shade(fx, fy, here);
                 stamps.push(fx);
                 stamps.push(fy);
                 stamps.push(radius);
-                stamps.push(lit(fx, fy, here));
+                stamps.push(lit);
+                stamps.push(nx);
+                stamps.push(ny);
             }
         }
     };
@@ -165,12 +198,12 @@ mod tests {
     }
 
     #[test]
-    fn stamps_are_quadruples() {
+    fn stamps_are_sextuples() {
         let s = derive_stamps(96, 96, 5, &params(), 0.1);
         assert_eq!(
             s.len() % STAMP_STRIDE,
             0,
-            "stamps must be flat (x, y, r, lit) quadruples"
+            "stamps must be flat (x, y, r, lit, nx, ny) sextuples"
         );
     }
 
@@ -196,6 +229,21 @@ mod tests {
             assert!(
                 lit.is_finite() && (0.0..=1.0).contains(&lit),
                 "lit {lit} out of [0,1]"
+            );
+        }
+    }
+
+    #[test]
+    fn normals_are_unit_length_or_the_vertical_fallback() {
+        let s = derive_stamps(96, 96, 5, &params(), 0.1);
+        for chunk in s.chunks(STAMP_STRIDE) {
+            let (nx, ny) = (chunk[4], chunk[5]);
+            assert!(nx.is_finite() && ny.is_finite(), "normal must be finite");
+            let len = (nx * nx + ny * ny).sqrt();
+            // Either a normalized gradient (len ≈ 1) or the (0,-1) flat fallback.
+            assert!(
+                (len - 1.0).abs() < 1e-3,
+                "normal ({nx}, {ny}) should be unit length, got {len}"
             );
         }
     }

@@ -53,6 +53,12 @@ export interface PaintInput {
   /** Color variety, 0..1: mixes the cloud tone ramp from the muted reference
    *  ramp (0) toward the saturated reference ramp (1). */
   colorVariety?: number;
+  /** Sun direction, 0..1 → a full 360° arc (screen space, y down). Drives the
+   *  directional shading and the lit/shadow accent offsets. */
+  sunAngle?: number;
+  /** Directional light intensity, 0..1. 0 = flat (the default top-lit look);
+   *  higher counter-shades each billow by the sun direction. */
+  lightIntensity?: number;
 }
 
 /** A render backend: geometry + palette + container → painted cloud. */

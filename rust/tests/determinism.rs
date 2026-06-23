@@ -54,7 +54,7 @@ const GOLDEN_POINTS_HASH: u64 = 0xaee8_b539_22d4_f244;
 /// Recorded hash of the golden stamp array. Extends the determinism net to the
 /// lobe-stamp stage, so the painted-puff structure is reproducible native↔WASM
 /// like the field and contour.
-const GOLDEN_STAMPS_HASH: u64 = 0x2ef8_6aac_2253_1b8c;
+const GOLDEN_STAMPS_HASH: u64 = 0x7489_b673_5dd6_6a9b;
 
 #[test]
 fn field_is_deterministic_across_runs() {

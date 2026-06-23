@@ -25,9 +25,16 @@ function squareGeometry(seed = 7): Geometry {
     bbox: [10, 10, 90, 90],
     resolution: 100,
     seed,
-    // A handful of (x, y, r, lit) stamps spanning top to bottom. The lower one
-    // (y=80) is lit, to prove highlights are gated by `lit`, not by height.
-    stamps: [50, 20, 12, 0.9, 30, 50, 14, 0.2, 70, 55, 10, 0.2, 50, 80, 8, 0.85],
+    // A handful of (x, y, r, lit, nx, ny) stamps spanning top to bottom. The
+    // lower one (y=80) is lit, to prove highlights are gated by `lit`, not by
+    // height. Normals point up by default (ny<0), so they face away from a sun
+    // pointing down the screen.
+    stamps: [
+      50, 20, 12, 0.9, 0, -1,
+      30, 50, 14, 0.2, 0, -1,
+      70, 55, 10, 0.2, 0, -1,
+      50, 80, 8, 0.85, 0, -1,
+    ],
   };
 }
 
@@ -208,7 +215,7 @@ describe("StampPaint", () => {
     const before = container.querySelector('[id$="-cloud"]')!.innerHTML;
 
     const g2 = squareGeometry();
-    g2.stamps = [40, 40, 20, 0.3];
+    g2.stamps = [40, 40, 20, 0.3, 0, -1];
     stage.paint({ container, geometry: g2, palette: DEFAULT_PALETTE });
     const after = container.querySelector('[id$="-cloud"]')!.innerHTML;
     expect(after).not.toBe(before);
@@ -331,5 +338,75 @@ describe("StampPaint", () => {
     for (const p of paths) {
       expect(p.getAttribute("fill")).toMatch(/url\(#.*-band-\d+\)/);
     }
+  });
+
+  /** A geometry whose stamps carry explicit normals: a top stamp facing up
+   *  (away from a downward sun) and a bottom stamp facing down (toward it). */
+  function normalGeometry(): Geometry {
+    const g = squareGeometry();
+    // (x, y, r, lit, nx, ny): top crown faces up (ny=-1), low billow faces
+    // down (ny=+1) toward a sun pointing down the screen.
+    g.stamps = [
+      50, 30, 12, 0.7, 0, -1, // top, faces up → away from a downward sun
+      50, 80, 12, 0.7, 0, 1, // bottom, faces down → toward a downward sun
+    ];
+    return g;
+  }
+
+  const bandLevels = (container: HTMLElement): number[] =>
+    [...container.querySelectorAll('[id$="-cloud"] path')].map((p) =>
+      Number(p.getAttribute("fill")!.match(/-band-(\d+)\)/)![1]),
+    );
+
+  it("directional light darkens the sun-away face vs. flat lighting", () => {
+    const stage = new StampPaint();
+    // A single stamp facing up (ny=-1) — turned away from a downward sun. One
+    // stamp isolates the effect from the back-to-front draw order. Sun points
+    // straight down the screen (angle 0.25 → +y).
+    const g = squareGeometry();
+    g.stamps = [50, 50, 12, 0.7, 0, -1];
+    const lit = { geometry: g, palette: DEFAULT_PALETTE, colorVariety: 1, sunAngle: 0.25 };
+
+    const flat = document.createElement("div");
+    stage.paint({ container: flat, ...lit, lightIntensity: 0 });
+    // The body stroke is the first cloud path (shadow accents are appended after).
+    const flatBody = bandLevels(flat)[0];
+
+    const sunny = document.createElement("div");
+    stage.paint({ container: sunny, ...lit, lightIntensity: 1 });
+    const sunnyBody = bandLevels(sunny)[0];
+
+    expect(sunnyBody).toBeLessThan(flatBody);
+  });
+
+  it("emits shadow accents only under directional light", () => {
+    const stage = new StampPaint();
+    const base = { geometry: normalGeometry(), palette: DEFAULT_PALETTE, colorVariety: 1, sunAngle: 0.25 };
+
+    const flat = document.createElement("div");
+    stage.paint({ container: flat, ...base, lightIntensity: 0 });
+    // Flat: one body path per stamp, no shadow accents.
+    expect(flat.querySelectorAll('[id$="-cloud"] path').length).toBe(2);
+
+    const sunny = document.createElement("div");
+    stage.paint({ container: sunny, ...base, lightIntensity: 1 });
+    // A sun-away billow (the top stamp) adds a shadow accent — a semi-transparent
+    // crease (the only paths carrying fill-opacity; body strokes are opaque).
+    const cloudPaths = [...sunny.querySelectorAll('[id$="-cloud"] path')];
+    expect(cloudPaths.length).toBeGreaterThan(2);
+    expect(cloudPaths.some((p) => p.hasAttribute("fill-opacity"))).toBe(true);
+  });
+
+  it("at lightIntensity 0 the band levels match the flat baseline", () => {
+    const stage = new StampPaint();
+    const base = { geometry: squareGeometry(), palette: DEFAULT_PALETTE, colorVariety: 1 };
+
+    const a = document.createElement("div");
+    stage.paint({ container: a, ...base }); // no lighting props
+    const b = document.createElement("div");
+    stage.paint({ container: b, ...base, lightIntensity: 0, sunAngle: 0.6 });
+
+    // With intensity 0 the sun angle is inert — same paint as the legacy look.
+    expect(bandLevels(b)).toEqual(bandLevels(a));
   });
 });

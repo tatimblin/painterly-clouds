@@ -40,6 +40,9 @@ interface Stamp {
   r: number;
   /** Local prominence in [0,1] — how much this stamp is a lit billow crown. */
   lit: number;
+  /** Unit outward surface normal (screen space, y down: `ny < 0` faces up). */
+  nx: number;
+  ny: number;
 }
 
 export class StampPaint implements PaintStage {
@@ -83,7 +86,13 @@ export class StampPaint implements PaintStage {
       input.grainContrast ?? 0.7,
       input.grainColor ?? "#7fa8e0",
     );
-    this.renderStamps(group, spec, stamps, bands);
+
+    // Sun direction → a unit light vector (screen space, y down). `dir` is the
+    // directional strength: 0 = flat (the original top-lit look), 1 = hard sun.
+    const dir = clamp01(input.lightIntensity ?? 0);
+    const theta = (input.sunAngle ?? 0.28) * Math.PI * 2;
+    const sun = { x: Math.cos(theta), y: Math.sin(theta) };
+    this.renderStamps(group, spec, stamps, bands, sun, dir);
   }
 
   /**
@@ -278,6 +287,8 @@ export class StampPaint implements PaintStage {
     spec: SVGGElement,
     stamps: Stamp[],
     bands: number,
+    sun: { x: number; y: number },
+    dir: number,
   ): void {
     const id = this.id;
 
@@ -290,54 +301,99 @@ export class StampPaint implements PaintStage {
     }
     const span = Math.max(1, maxY - minY);
 
+    // Per-stamp directional light: dot(outward normal, sun) ∈ [-1, 1]. A face
+    // turned toward the sun is positive (brightens); turned away is negative
+    // (shadows). Cached so the sort comparator below doesn't recompute it.
+    const lightOf = (s: Stamp): number => s.nx * sun.x + s.ny * sun.y;
+
     const value = (s: Stamp): number => {
-      // Two terms build volume:
+      // Three terms build volume:
       //  - prominence (lit): per-lobe form — crowns light, creases dark — so a
       //    bump anywhere reads as a rounded billow regardless of height.
-      //  - height: light from above. The cloud is lit from the top, so the upper
-      //    half should read distinctly brighter. Height is weighted strongly and
-      //    eased (sqrt) so it lifts the top half hard while the prominence term
-      //    still carves form within each region.
+      //  - height: ambient light from above (the default top-lit look).
+      //  - directional (L·dir): the sun. With a low sun (sun.y > 0) billow tops
+      //    (ny < 0) darken and undersides (ny > 0) catch light — the reference's
+      //    counter-shading. As the sun takes over (higher dir) the ambient top
+      //    term fades so the two don't fight. At dir = 0 the directional term
+      //    vanishes and ambientTop is the original 0.6 → today's exact formula.
       const height = 1 - (s.y - minY) / span; // 1 at top, 0 at bottom
-      const topLight = Math.sqrt(height); // bias brightness toward the top half
-      return clamp01(0.04 + topLight * 0.6 + s.lit * 0.42);
+      const topLight = Math.sqrt(height);
+      const ambientTop = 0.6 * (1 - 0.5 * dir);
+      const directional = lightOf(s) * (0.3 * dir);
+      return clamp01(0.04 + topLight * ambientTop + s.lit * 0.42 + directional);
     };
+
+    // Precompute value per stamp (used for both the draw-order sort and banding).
+    const valued = stamps.map((s) => ({ s, v: value(s), L: lightOf(s) }));
 
     // Draw order conveys depth: DARKEST first (back), LIGHTEST last (front), so
     // lit crowns always paint over the shadowed creases and undersides behind
-    // them — light reads as forward, building stacked-billow volume. (Was sorted
-    // by size, which is unrelated to light and gave no depth read.) Radius is the
-    // tie-break so big masses sit behind smaller lobes at equal value.
-    const backToFront = [...stamps].sort(
-      (a, b) => value(a) - value(b) || b.r - a.r,
-    );
+    // them — light reads as forward, building stacked-billow volume. Radius is
+    // the tie-break so big masses sit behind smaller lobes at equal value.
+    const backToFront = [...valued].sort((a, b) => a.v - b.v || b.s.r - a.s.r);
 
     // Flat tonal body — one flat tone per stroke, quantized into `bands` levels
     // by value. More bands = smoother gradation; fewer = posterized/graphic.
-    // Grain is applied to this group's own alpha by the body filter, so no
-    // separate mask is needed.
+    // Grain is applied to this group's own alpha by the body filter. The level
+    // is kept per stamp so shadow accents can darken RELATIVE to it (a crease is
+    // a step down from the local tone, not a jump to absolute shadow).
     const body: string[] = [];
+    const levelOf = new Map<Stamp, number>();
     for (let i = 0; i < backToFront.length; i++) {
-      const s = backToFront[i];
-      const level = Math.min(bands - 1, Math.floor(value(s) * bands));
+      const { s, v } = backToFront[i];
+      const level = Math.min(bands - 1, Math.floor(v * bands));
+      levelOf.set(s, level);
       const d = blobPath(s.x, s.y, s.r, i * 2);
       body.push(`<path d="${d}" fill="url(#${id}-band-${level})" />`);
     }
+
+    // Shadow accents — only under directional light. A soft crescent of the
+    // NEXT-DARKER local tone, nudged AWAY from the sun on the sun-away side of a
+    // prominent billow, deepening the crease where the form turns from the
+    // light. Relative (one band below the stamp's own tone) + semi-transparent
+    // so it reads as an in-family shaded edge, not a foreign-colored dot.
+    // Appended into the filtered body group so bristle + grain ride it.
+    if (dir > 0) {
+      const SHADOW_LIT = 0.5;
+      const SHADOW_FACING = -0.2; // turned away from the sun
+      for (let i = 0; i < valued.length; i++) {
+        const { s, L } = valued[i];
+        if (s.lit < SHADOW_LIT || L > SHADOW_FACING) continue;
+        const shadeLevel = Math.max(0, (levelOf.get(s) ?? 0) - 1);
+        const sr = s.r * 0.62;
+        const sx = s.x - sun.x * s.r * 0.3;
+        const sy = s.y - sun.y * s.r * 0.3;
+        // Opacity tracks how strongly the face is turned away and the sun's
+        // strength, so shadows fade in smoothly rather than popping as blobs.
+        const op = clamp01(-L) * dir * 0.55;
+        body.push(
+          `<path d="${blobPath(sx, sy, sr, i * 2 + 23)}" fill="url(#${id}-band-${shadeLevel})" fill-opacity="${fmt(op)}" />`,
+        );
+      }
+    }
     group.innerHTML = body.join("");
 
-    // Sharp lit accents — crisp catch-light on the brightest, most prominent
-    // crowns, nudged to the lit upper-right. Lives in the unfiltered `spec`
-    // group, so the smudge blur never softens it.
+    // Sharp lit accents — crisp catch-light on the most prominent crowns. Lives
+    // in the unfiltered `spec` group, so the smudge blur never softens it. Under
+    // directional light the catch-light follows the sun and is gated to the
+    // sun-FACING side (so a billow's lit edge catches light even on a low,
+    // otherwise-dark billow — the reference's bright undersides); at dir = 0 it
+    // keeps the legacy high-value + up-right behavior so the flat look is exact.
     const SPEC_THRESHOLD = 0.8;
+    const SPEC_FACING = 0.25; // turned toward the sun
     const accents: string[] = [];
-    for (let i = 0; i < stamps.length; i++) {
-      const s = stamps[i];
-      // Require both a high overall value and genuine local prominence, so only
-      // true lit crowns catch the light — not every high stroke.
-      if (value(s) < SPEC_THRESHOLD || s.lit < 0.55) continue;
+    for (let i = 0; i < valued.length; i++) {
+      const { s, v, L } = valued[i];
+      if (dir > 0) {
+        // Directional: a prominent crown facing the sun, regardless of height.
+        if (s.lit < 0.55 || L < SPEC_FACING) continue;
+      } else {
+        // Flat (legacy): only the brightest, most prominent crowns.
+        if (v < SPEC_THRESHOLD || s.lit < 0.55) continue;
+      }
       const hr = s.r * 0.42;
-      const hx = s.x + s.r * 0.22;
-      const hy = s.y - s.r * 0.26;
+      const hx = dir > 0 ? s.x + sun.x * s.r * 0.3 : s.x + s.r * 0.22;
+      const hy = dir > 0 ? s.y + sun.y * s.r * 0.3 : s.y - s.r * 0.26;
       accents.push(
         `<path d="${blobPath(hx, hy, hr, i * 2 + 11)}" fill="url(#${id}-spec)" />`,
       );
@@ -409,15 +465,17 @@ function isDefaultPalette(p: Palette): boolean {
   );
 }
 
-/** Decode the flat `[x, y, r, lit, ...]` stamp array (stride 4) into stamps. */
+/** Decode the flat `[x, y, r, lit, nx, ny, ...]` stamp array (stride 6). */
 function decodeStamps(flat: Float32Array | number[]): Stamp[] {
   const out: Stamp[] = [];
-  for (let i = 0; i + 3 < flat.length; i += 4) {
+  for (let i = 0; i + 5 < flat.length; i += 6) {
     out.push({
       x: Number(flat[i]),
       y: Number(flat[i + 1]),
       r: Number(flat[i + 2]),
       lit: Number(flat[i + 3]),
+      nx: Number(flat[i + 4]),
+      ny: Number(flat[i + 5]),
     });
   }
   return out;
